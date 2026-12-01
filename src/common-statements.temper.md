@@ -148,61 +148,60 @@ the other.
 
 `whole` reads the whole template as one statement.
 
-      public whole(): CommonStatement throws Bubble {
+      public whole(): CommonStatement throws SqlProblem {
         let s = statement();
         let t = p.peek();
         if (t != null) {
-          if (p.isSymbol(t, char')')) { p.report("unmatched )", t); }
-          unexpected(t, "expected the end of the statement");
-          bubble()
+          throw if (p.isSymbol(t, char')')) {
+            p.problemAt("unmatched )", t)
+          } else {
+            unexpected(t, "expected the end of the statement")
+          };
         }
         s
       }
 
-      private statement(): CommonStatement throws Bubble {
+      private statement(): CommonStatement throws SqlProblem {
         let t = p.need("expected a statement");
         if (t.kind == tokenQueryStart) { return nested(); }
         if (p.isKeyword(t, "select")) { return select(); }
         if (p.isKeyword(t, "insert")) { return insert(); }
         if (p.isKeyword(t, "update")) { return update(); }
         if (p.isKeyword(t, "delete")) { return deleteFrom(); }
-        unexpected(t, "expected SELECT, INSERT, UPDATE, or DELETE");
-        bubble()
+        throw unexpected(t, "expected SELECT, INSERT, UPDATE, or DELETE");
       }
 
 A nested query's statement, between its start and end tokens. In a
 subquery, or after `INSERT`, it must be a `SELECT`.
 
-      private nested(): CommonStatement throws Bubble {
+      private nested(): CommonStatement throws SqlProblem {
         let start = p.advance();
         let s = statement();
         ends(start);
         s
       }
 
-      public nestedSelect(): SelectStatement throws Bubble {
+      public nestedSelect(): SelectStatement throws SqlProblem {
         let start = p.advance();
         if (!p.isKeyword(p.peek(), "select")) {
-          p.report("nested query isn't a SELECT", start);
-          bubble()
+          throw p.problemAt("nested query isn't a SELECT", start);
         }
         let s = select();
         ends(start);
         s
       }
 
-      private ends(start: CommonToken): Void throws Bubble {
+      private ends(start: CommonToken): Void throws SqlProblem {
         let end = p.peek();
         if (end == null || end.kind != tokenQueryEnd) {
-          p.report("nested query doesn't parse alone", start);
-          bubble()
+          throw p.problemAt("nested query doesn't parse alone", start);
         }
         p.advance();
       }
 
 ### SELECT
 
-      public select(): SelectStatement throws Bubble {
+      public select(): SelectStatement throws SqlProblem {
         let at = p.advance();
         let distinct = p.isKeyword(p.peek(), "distinct");
         if (distinct) { p.advance(); }
@@ -234,15 +233,13 @@ subquery, or after `INSERT`, it must be a `SELECT`.
           }
           let comma = p.peek();
           if (p.isSymbol(comma, char',')) {
-            p.report("comma joins aren't common SQL; use CROSS JOIN", comma);
-            bubble()
+            throw p.problemAt("comma joins aren't common SQL; use CROSS JOIN", comma);
           }
         } else {
           for (var i = 0; i < items.length; i += 1) {
             let item = items[i];
             if (item.expr == null) {
-              p.report("* without FROM", item.at);
-              bubble()
+              throw p.problemAt("* without FROM", item.at);
             }
           }
         }
@@ -271,8 +268,7 @@ subquery, or after `INSERT`, it must be a `SELECT`.
             depth = larger(depth, e.depth);
           }
         } else if (p.isKeyword(p.peek(), "having")) {
-          p.report("HAVING without GROUP BY isn't common SQL", p.peek());
-          bubble()
+          throw p.problemAt("HAVING without GROUP BY isn't common SQL", p.peek());
         }
         let orders = new ListBuilder<OrderItem>();
         if (clause("order", "ORDER BY", hasFrom)) {
@@ -298,18 +294,17 @@ subquery, or after `INSERT`, it must be a `SELECT`.
 `clause` takes a clause's first keyword if it's next, refusing it
 without `FROM`.
 
-      private clause(word: String, shown: String, hasFrom: Boolean): Boolean throws Bubble {
+      private clause(word: String, shown: String, hasFrom: Boolean): Boolean throws SqlProblem {
         let t = p.peek();
         if (!p.isKeyword(t, word)) { return false; }
         if (!hasFrom) {
-          p.report("${shown} without FROM isn't common SQL", t);
-          bubble()
+          throw p.problemAt("${shown} without FROM isn't common SQL", t);
         }
         p.advance();
         true
       }
 
-      private selectItem(): SelectItem throws Bubble {
+      private selectItem(): SelectItem throws SqlProblem {
         let t = p.need("expected an expression");
         if (p.isSymbol(t, char'*')) {
           p.advance();
@@ -334,19 +329,17 @@ without `FROM`.
 
 A table or a subquery, with its alias.
 
-      private fromSource(): CommonSource throws Bubble {
+      private fromSource(): CommonSource throws SqlProblem {
         let t = p.need("expected a table");
         if (p.isSymbol(t, char'(')) {
           p.advance();
           if (!p.startsQuery(p.peek())) {
-            p.report("expected SELECT or a nested query", p.peek());
-            bubble()
+            throw p.problemAt("expected SELECT or a nested query", p.peek());
           }
           let query = p.subquery();
           let alias = sourceAlias();
           if (alias == null) {
-            p.report("a subquery in FROM needs an alias", t);
-            bubble()
+            throw p.problemAt("a subquery in FROM needs an alias", t);
           }
           return new QuerySource(t, query, alias);
         }
@@ -354,7 +347,7 @@ A table or a subquery, with its alias.
         new TableSource(t, table, sourceAlias())
       }
 
-      private sourceAlias(): CommonName? throws Bubble {
+      private sourceAlias(): CommonName? throws SqlProblem {
         if (p.isKeyword(p.peek(), "as")) {
           p.advance();
           return p.name();
@@ -362,27 +355,26 @@ A table or a subquery, with its alias.
         if (nameish(p.peek())) { p.name() } else { null }
       }
 
-      private tableName(): TableName throws Bubble {
+      private tableName(): TableName throws SqlProblem {
         let first = p.name();
         if (!p.isSymbol(p.peek(), char'.')) { return new TableName(null, first); }
         p.advance();
         let second = p.name();
         let dot = p.peek();
         if (p.isSymbol(dot, char'.')) {
-          p.report("name with more than two parts", dot);
-          bubble()
+          throw p.problemAt("name with more than two parts", dot);
         }
         new TableName(first, second)
       }
 
 A join, if one is next.
 
-      private joined(): CommonJoin? throws Bubble {
+      private joined(): CommonJoin? throws SqlProblem {
         let t = p.peek();
         if (t != null) { joinedAt(t) } else { null }
       }
 
-      private joinedAt(t: CommonToken): CommonJoin? throws Bubble {
+      private joinedAt(t: CommonToken): CommonJoin? throws SqlProblem {
         let word = if (t.kind == tokenKeyword) { t.word } else { "" };
         var kind = joinInner;
         if (word == "inner") {
@@ -396,8 +388,7 @@ A join, if one is next.
           kind = joinCross;
         } else if (word != "join") {
           if (laterMessage(t) != null) {
-            unexpected(t, "");
-            bubble()
+            throw unexpected(t, "");
           }
           return null;
         }
@@ -407,8 +398,7 @@ A join, if one is next.
         if (kind == joinCross) {
           let on = p.peek();
           if (p.isKeyword(on, "on")) {
-            p.report("CROSS JOIN takes no ON", on);
-            bubble()
+            throw p.problemAt("CROSS JOIN takes no ON", on);
           }
         } else {
           expectKeyword("on");
@@ -417,7 +407,7 @@ A join, if one is next.
         new CommonJoin(t, kind, source, condition)
       }
 
-      private orderItem(): OrderItem throws Bubble {
+      private orderItem(): OrderItem throws SqlProblem {
         let e = p.expression();
         let t = p.peek();
         var descending = false;
@@ -438,8 +428,7 @@ A join, if one is next.
           } else if (word == "last") {
             nullsFirst = false;
           } else {
-            p.report("expected FIRST or LAST", w);
-            bubble()
+            throw p.problemAt("expected FIRST or LAST", w);
           }
           p.advance();
         }
@@ -448,7 +437,7 @@ A join, if one is next.
 
 `count` reads a `LIMIT` or `OFFSET` count: an integer, or a value.
 
-      private count(clause: String): CommonExpr throws Bubble {
+      private count(clause: String): CommonExpr throws SqlProblem {
         let t = p.need("${clause} takes an integer or a value");
         if (t.kind == tokenInteger) {
           p.advance();
@@ -463,13 +452,12 @@ A join, if one is next.
         } else {
           "${clause} takes an integer or a value"
         };
-        p.report(message, t);
-        bubble()
+        throw p.problemAt(message, t);
       }
 
 ### INSERT, UPDATE, and DELETE
 
-      private insert(): CommonStatement throws Bubble {
+      private insert(): CommonStatement throws SqlProblem {
         let at = p.advance();
         expectKeyword("into");
         let table = tableName();
@@ -500,8 +488,7 @@ A join, if one is next.
             }
             p.expectSymbol(char')');
             if (row.length != columns.length) {
-              p.report("VALUES row has ${counted(row.length, "value")} for ${counted(columns.length, "column")}", open);
-              bubble()
+              throw p.problemAt("VALUES row has ${counted(row.length, "value")} for ${counted(columns.length, "column")}", open);
             }
             rows.add(row.toList());
             if (!p.isSymbol(p.peek(), char',')) { break; }
@@ -512,16 +499,14 @@ A join, if one is next.
           query = q;
           depth = q.depth;
         } else if (p.isSymbol(t, char'(') && p.startsQuery(p.peekAt(1))) {
-          p.report("a query after INSERT goes without parentheses", t);
-          bubble()
+          throw p.problemAt("a query after INSERT goes without parentheses", t);
         } else {
-          unexpected(t, "expected VALUES or SELECT");
-          bubble()
+          throw unexpected(t, "expected VALUES or SELECT");
         }
         new InsertStatement(at, depth + 1, table, columns.toList(), rows.toList(), query)
       }
 
-      private update(): CommonStatement throws Bubble {
+      private update(): CommonStatement throws SqlProblem {
         let at = p.advance();
         let table = tableName();
         expectKeyword("set");
@@ -532,8 +517,7 @@ A join, if one is next.
           columns.add(p.name());
           let dot = p.peek();
           if (p.isSymbol(dot, char'.')) {
-            p.report("SET takes a column without its table", dot);
-            bubble()
+            throw p.problemAt("SET takes a column without its table", dot);
           }
           p.expectSymbol(char'=');
           let e = p.expression();
@@ -546,7 +530,7 @@ A join, if one is next.
         new UpdateStatement(at, larger(depth, exprDepth(filter)) + 1, table, columns.toList(), values.toList(), filter)
       }
 
-      private deleteFrom(): CommonStatement throws Bubble {
+      private deleteFrom(): CommonStatement throws SqlProblem {
         let at = p.advance();
         expectKeyword("from");
         let table = tableName();
@@ -554,7 +538,7 @@ A join, if one is next.
         new DeleteStatement(at, exprDepth(filter) + 1, table, filter)
       }
 
-      private where(): CommonExpr? throws Bubble {
+      private where(): CommonExpr? throws SqlProblem {
         if (!p.isKeyword(p.peek(), "where")) { return null; }
         p.advance();
         p.expression()
@@ -562,20 +546,19 @@ A join, if one is next.
 
 ### Helpers
 
-      private expectKeyword(word: String): Void throws Bubble {
+      private expectKeyword(word: String): Void throws SqlProblem {
         let t = p.peek();
         if (!p.isKeyword(t, word)) {
-          unexpected(t, "expected ${upperWord(word)}");
-          bubble()
+          throw unexpected(t, "expected ${upperWord(word)}");
         }
         p.advance();
       }
 
-`unexpected` reports a token where it doesn't go, saying so plainly
-for words saved for constructs planned later.
+`unexpected` is the problem for a token where it doesn't go, saying so
+plainly for words saved for constructs planned later.
 
-      private unexpected(t: CommonToken?, message: String): Void {
-        p.report(laterMessage(t) ?? message, t);
+      private unexpected(t: CommonToken?, message: String): SqlProblem {
+        p.problemAt(laterMessage(t) ?? message, t)
       }
 
       private laterMessage(t: CommonToken?): String? {
@@ -726,7 +709,7 @@ which holds the holes and targets.
       // whose unaliased items rendering names after their text.
       private var outer: Boolean = false;
 
-      public statement(s: CommonStatement): Void throws Bubble {
+      public statement(s: CommonStatement): Void throws SqlProblem {
         when (s) {
           is SelectStatement -> do {
             outer = true;
@@ -747,20 +730,20 @@ the query it's in. `inSubquery` adds what `IN` refuses.
 `single` checks a subquery that gives one value, as in `(SELECT …)` or
 `IN (SELECT …)`: it must have one item, or `*`.
 
-      public single(s: SelectStatement): Int throws Bubble {
+      public single(s: SelectStatement): Int throws SqlProblem {
         let items = s.items;
         if (items.length > 1) { c.fail("a subquery here gives one column, not ${items.length.toString()}", items[1].at); }
         subquery(s)
       }
 
-      public subquery(s: SelectStatement): Int throws Bubble {
+      public subquery(s: SelectStatement): Int throws SqlProblem {
         c.subqueries += 1;
         let kind = scoped(s);
         c.subqueries -= 1;
         kind
       }
 
-      private scoped(s: SelectStatement): Int throws Bubble {
+      private scoped(s: SelectStatement): Int throws SqlProblem {
         let saved = c.aggregates;
         c.aggregates = 0;
         let kind = select(s);
@@ -768,7 +751,7 @@ the query it's in. `inSubquery` adds what `IN` refuses.
         kind
       }
 
-      public inSubquery(s: SelectStatement): Void throws Bubble {
+      public inSubquery(s: SelectStatement): Void throws SqlProblem {
         let limit = s.limit;
         if (limit != null) {
           if (mysql()) { c.fail("LIMIT in an IN subquery; MySQL refuses it", limit.at); }
@@ -777,7 +760,7 @@ the query it's in. `inSubquery` adds what `IN` refuses.
 
 ### SELECT
 
-      private select(s: SelectStatement): Int throws Bubble {
+      private select(s: SelectStatement): Int throws SqlProblem {
         let named = outer;
         outer = false;
         let items = s.items;
@@ -820,7 +803,7 @@ the query it's in. `inSubquery` adds what `IN` refuses.
 The sources, each named once, and the joins' conditions, each reading
 only tables joined before it.
 
-      private sources(s: SelectStatement): Void throws Bubble {
+      private sources(s: SelectStatement): Void throws SqlProblem {
         let names = new ListBuilder<String>();
         let first = s.source;
         if (first != null) { source(first, names); }
@@ -835,7 +818,7 @@ only tables joined before it.
         }
       }
 
-      private source(s: CommonSource, names: ListBuilder<String>): Void throws Bubble {
+      private source(s: CommonSource, names: ListBuilder<String>): Void throws SqlProblem {
         var named = s.alias;
         when (s) {
           is QuerySource -> do {
@@ -856,7 +839,7 @@ only tables joined before it.
         }
       }
 
-      private joinedLater(e: CommonExpr, names: ListBuilder<String>, from: Int): Void throws Bubble {
+      private joinedLater(e: CommonExpr, names: ListBuilder<String>, from: Int): Void throws SqlProblem {
         if (e is ColumnExpr) {
           let table = e.table;
           if (table != null) {
@@ -879,7 +862,7 @@ an expression differently (`a+1`, `?column?`, or `(a + 1)`), and no
 name twice, which MySQL refuses and the others rename differently
 (`x:1` or `x_1`). Names match without regard to case, as MySQL's do.
 
-      private derived(q: SelectStatement): Void throws Bubble {
+      private derived(q: SelectStatement): Void throws SqlProblem {
         let names = new ListBuilder<String>();
         let items = q.items;
         for (let item of items) {
@@ -915,7 +898,7 @@ stands for columns the checks can't see. MySQL needs the item for
 `NULLS` (it sorts by `x IS NULL` first), so there a place can't be a
 `*`'s or come after one. `GROUP BY` can't name an aggregate.
 
-      private places(s: SelectStatement): Void throws Bubble {
+      private places(s: SelectStatement): Void throws SqlProblem {
         let items = s.items;
         // The first `*`'s place, or 0.
         var star = 0;
@@ -945,7 +928,7 @@ stands for columns the checks can't see. MySQL needs the item for
 `itemPlace` is a place's value, refused if it's no item's, or -1 for
 anything else.
 
-      private itemPlace(e: CommonExpr, items: List<SelectItem>, star: Int, clause: String): Int throws Bubble {
+      private itemPlace(e: CommonExpr, items: List<SelectItem>, star: Int, clause: String): Int throws SqlProblem {
         let place = position(e);
         if (place < 0) { return -1; }
         if (place == 0 || (star == 0 && place > items.length)) {
@@ -960,7 +943,7 @@ anything else.
 A constant item in `GROUP BY` or `ORDER BY`, but an integer, which is
 a column's place.
 
-      private constant(e: CommonExpr, clause: String): Void throws Bubble {
+      private constant(e: CommonExpr, clause: String): Void throws SqlProblem {
         if (e is LiteralExpr && e.literal == literalInteger) { return; }
         if (isConstant(e)) { c.fail("a constant in ${clause}; databases read it differently", e.at); }
       }
@@ -975,7 +958,7 @@ a column's place.
         true
       }
 
-      private count(e: CommonExpr?, clause: String): Void throws Bubble {
+      private count(e: CommonExpr?, clause: String): Void throws SqlProblem {
         if (e == null) { return; }
         if (e is ValueExpr) {
           let value = c.holeValue(e.hole);
@@ -994,7 +977,7 @@ Aliases, outside `ORDER BY` or inside its expressions, where an alias
 that names something other than its own column could be read as
 either.
 
-      private aliases(s: SelectStatement, named: Boolean): Void throws Bubble {
+      private aliases(s: SelectStatement, named: Boolean): Void throws SqlProblem {
         let items = s.items;
         // Each alias that names something else, folded.
         let others = new ListBuilder<String>();
@@ -1031,7 +1014,7 @@ either.
 `aliasRefs` refuses a column in `clause` that's also an alias, saying
 how databases read it there.
 
-      private aliasRefs(e: CommonExpr, others: ListBuilder<String>, clause: String): Void throws Bubble {
+      private aliasRefs(e: CommonExpr, others: ListBuilder<String>, clause: String): Void throws SqlProblem {
         if (others.isEmpty) { return; }
         if (e is ColumnExpr) {
           if (e.table == null) {
@@ -1072,7 +1055,7 @@ how databases read it there.
 A bare name in `ORDER BY` is an alias if one matches it exactly; one
 that matches only without regard to case, or matches two, is refused.
 
-      private orderAlias(s: SelectStatement, e: CommonExpr): Void throws Bubble {
+      private orderAlias(s: SelectStatement, e: CommonExpr): Void throws SqlProblem {
         let text = columnName(e);
         let name = folded(text);
         var exact = 0;
@@ -1098,7 +1081,7 @@ by its [output names](#output-names). Rendering qualifies a column for
 PostgreSQL where it can: in a query with one source and no outer
 query, whose columns a bare name could be.
 
-      private outputNames(s: SelectStatement, e: ColumnExpr, named: Boolean): Void throws Bubble {
+      private outputNames(s: SelectStatement, e: ColumnExpr, named: Boolean): Void throws SqlProblem {
         let names = new OutputNames(c.lexer, c.holes);
         let name = canonicalName(c.nameText(e.column));
         if (postgres()) {
@@ -1137,7 +1120,7 @@ anywhere else in the query: `WHERE`, `ON`, `GROUP BY`, `HAVING`, or
 `ORDER BY`, where some databases would read the item and others a
 column, or fail. Each refusal asks for an `AS`.
 
-      private itemNames(s: SelectStatement): Void throws Bubble {
+      private itemNames(s: SelectStatement): Void throws SqlProblem {
         let items = s.items;
         // Each item's name from its text, or "".
         let names = new ListBuilder<String>();
@@ -1191,7 +1174,7 @@ column, or fail. Each refusal asks for an `AS`.
         for (let o of s.orders) { itemNameRefs(o.expr, read); }
       }
 
-      private itemNameRefs(e: CommonExpr, names: List<String>): Void throws Bubble {
+      private itemNameRefs(e: CommonExpr, names: List<String>): Void throws SqlProblem {
         if (e is ColumnExpr) {
           if (e.table == null) {
             let text = c.nameText(e.column);
@@ -1213,7 +1196,7 @@ Grouping: in a query that groups or aggregates, every column outside
 an aggregate must be grouped by. A `GROUP BY` position stands for its
 item.
 
-      private grouping(s: SelectStatement): Void throws Bubble {
+      private grouping(s: SelectStatement): Void throws SqlProblem {
         let items = s.items;
         let orders = s.orders;
         let written = s.groups;
@@ -1256,7 +1239,7 @@ item.
         if (e is LiteralExpr && e.literal == literalInteger) { integerValue(c.lexer, e.at) } else { -1 }
       }
 
-      private ungrouped(e: CommonExpr, keys: ListBuilder<String>, groups: ListBuilder<CommonExpr>): Void throws Bubble {
+      private ungrouped(e: CommonExpr, keys: ListBuilder<String>, groups: ListBuilder<CommonExpr>): Void throws SqlProblem {
         if (e is SubqueryExpr) { return; }
         if (e is CallExpr && CallExpr.isAggregate(e.callee)) { return; }
         if (!keys.isEmpty) {
@@ -1310,7 +1293,7 @@ same table or with a table on only one side.
 With `DISTINCT`, each `ORDER BY` item is a column's place, an alias,
 an item itself, or a column when the items have `*`.
 
-      private distinctOrder(s: SelectStatement): Void throws Bubble {
+      private distinctOrder(s: SelectStatement): Void throws SqlProblem {
         let orders = s.orders;
         if (!s.distinct || orders.isEmpty) { return; }
         let items = s.items;
@@ -1338,7 +1321,7 @@ an item itself, or a column when the items have `*`.
 
 ### INSERT, UPDATE, and DELETE
 
-      private insert(s: InsertStatement): Void throws Bubble {
+      private insert(s: InsertStatement): Void throws SqlProblem {
         twice(s.columns, "listed");
         let rows = s.rows;
         for (let row of rows) {
@@ -1365,7 +1348,7 @@ an item itself, or a column when the items have `*`.
         }
       }
 
-      private update(s: UpdateStatement): Void throws Bubble {
+      private update(s: UpdateStatement): Void throws SqlProblem {
         twice(s.columns, "set");
         let columns = s.columns;
         let values = s.values;
@@ -1383,7 +1366,7 @@ an item itself, or a column when the items have `*`.
         if (filter != null) { reads(filter, s.table, "UPDATE"); }
       }
 
-      private deleteFrom(s: DeleteStatement): Void throws Bubble {
+      private deleteFrom(s: DeleteStatement): Void throws SqlProblem {
         let filter = s.filter;
         if (filter != null) {
           c.condition(c.check(filter), filter);
@@ -1391,7 +1374,7 @@ an item itself, or a column when the items have `*`.
         }
       }
 
-      private twice(columns: List<CommonName>, verb: String): Void throws Bubble {
+      private twice(columns: List<CommonName>, verb: String): Void throws SqlProblem {
         for (var i = 0; i < columns.length; i += 1) {
           let name = folded(c.nameText(columns[i]));
           for (var j = 0; j < i; j += 1) {
@@ -1406,7 +1389,7 @@ an item itself, or a column when the items have `*`.
 same `SET` assigned before it, looking into subqueries too: a column
 there with no table, or the updated table's, may be that column.
 
-      private setEarlier(e: CommonExpr, set: ListBuilder<String>, table: String): Void throws Bubble {
+      private setEarlier(e: CommonExpr, set: ListBuilder<String>, table: String): Void throws SqlProblem {
         if (set.isEmpty) { return; }
         if (e is ColumnExpr) {
           let qualifier = e.table;
@@ -1426,7 +1409,7 @@ there with no table, or the updated table's, may be that column.
 
 `reads` refuses a subquery in `e` that reads `table`, however deep.
 
-      private reads(e: CommonExpr, table: TableName, verb: String): Void throws Bubble {
+      private reads(e: CommonExpr, table: TableName, verb: String): Void throws SqlProblem {
         if (e is SubqueryExpr) {
           let name = folded(c.nameText(table.name));
           let query = e.query;
@@ -1518,7 +1501,7 @@ apart: a column `users` in a table `"Users"` is fine.
       private columns: ListBuilder<String> = new ListBuilder<String>();
       private tables: ListBuilder<String> = new ListBuilder<String>();
 
-      public statement(s: CommonStatement): Void throws Bubble {
+      public statement(s: CommonStatement): Void throws SqlProblem {
         when (s) {
           is SelectStatement -> select(s);
           is InsertStatement -> do {
@@ -1543,7 +1526,7 @@ apart: a column `users` in a table `"Users"` is fine.
         }
       }
 
-      private select(s: SelectStatement): Void throws Bubble {
+      private select(s: SelectStatement): Void throws SqlProblem {
         for (let item of s.items) {
           let e = item.expr;
           if (e != null) { expr(e); }
@@ -1564,7 +1547,7 @@ apart: a column `users` in a table `"Users"` is fine.
         for (let o of s.orders) { expr(o.expr); }
       }
 
-      private source(s: CommonSource): Void throws Bubble {
+      private source(s: CommonSource): Void throws SqlProblem {
         when (s) {
           is TableSource -> table(s.table);
           is QuerySource -> select(s.query.query);
@@ -1573,17 +1556,17 @@ apart: a column `users` in a table `"Users"` is fine.
         if (alias != null) { name(alias, true); }
       }
 
-      private table(t: TableName): Void throws Bubble {
+      private table(t: TableName): Void throws SqlProblem {
         let schema = t.schema;
         if (schema != null) { name(schema, true); }
         name(t.name, true);
       }
 
-      private optional(e: CommonExpr?): Void throws Bubble {
+      private optional(e: CommonExpr?): Void throws SqlProblem {
         if (e != null) { expr(e); }
       }
 
-      private expr(e: CommonExpr): Void throws Bubble {
+      private expr(e: CommonExpr): Void throws SqlProblem {
         if (e is ColumnExpr) {
           let t = e.table;
           if (t != null) { name(t, true); }
@@ -1598,7 +1581,7 @@ apart: a column `users` in a table `"Users"` is fine.
         for (let child of children) { expr(child); }
       }
 
-      private name(n: CommonName, isTable: Boolean): Void throws Bubble {
+      private name(n: CommonName, isTable: Boolean): Void throws SqlProblem {
         let seen = if (isTable) { tables } else { columns };
         if (!c.varies(if (isTable) { ruleTableCase } else { ruleColumnCase })) { return; }
         let text = c.nameText(n);
@@ -2324,20 +2307,18 @@ the builder makes, with its own copy of the lexer's text.
       var common: CommonQuery? = null;
       if (problem == null) {
         let parser = new CommonParser(lexer);
-        let tree: CommonStatement? = parser.parseStatement() orelse null;
+        let tree: CommonStatement? = parser.parseStatement() catch (e) {
+          problem = e.problem;
+          null
+        };
         if (tree != null) {
           let checker = new CommonChecker(lexer, holes, targets);
-          let checked = do {
+          do {
             new StatementChecker(checker).statement(tree);
-            true
-          } orelse false;
-          if (checked) {
             common = new CommonQuery(lexer.frozen(), tree, holes, null);
-          } else {
-            problem = checker.problem ?? "fails";
+          } catch (e) {
+            problem = e.problem;
           }
-        } else {
-          problem = parser.problem ?? "fails";
         }
       }
       new CommonCheck(parts, targets, common, problem)
@@ -2415,9 +2396,10 @@ with the problem, if any, that kept it from being written.
       var tree: CommonStatement? = null;
       if (problem == null) {
         let parser = new CommonParser(lexer);
-        let parsed: CommonStatement? = parser.parseStatement() orelse null;
-        tree = parsed;
-        if (parsed == null) { problem = parser.problem ?? "fails"; }
+        tree = parser.parseStatement() catch (e) {
+          problem = e.problem;
+          null
+        };
       }
       new CommonQuery(lexer, tree, holes.toList(), problem)
     }

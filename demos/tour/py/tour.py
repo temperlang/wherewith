@@ -5,7 +5,7 @@ print the same text. See demos/README.md for how to run them.
 """
 
 # snippet: setup
-from wherewith import Dialect, Identifier, PlaceholderStyle, QueryBuilder, identifier_problem
+from wherewith import Dialect, Identifier, PlaceholderStyle, QueryBuilder, SqlProblem
 
 # Each database, with a placeholder style its drivers take.
 databases = [
@@ -266,8 +266,8 @@ section("9. Quoting by hand")
 
 # snippet: quoting
 # For tools that write SQL text themselves, such as DDL defaults. Each
-# raises RuntimeError rather than change what it can't write, and a
-# _problem function says why.
+# raises SqlProblem, which says why, rather than change what it can't
+# write; a _problem method says why without raising.
 print("mysql name: " + Dialect.mysql.quote_name("my `table`"))
 print("mysql string: " + Dialect.mysql.quote_string("it's \\ fine"))
 print("postgres string: " + Dialect.postgres.quote_string("it's \\ fine"))
@@ -276,13 +276,13 @@ print("postgres, 64-byte name: " + Dialect.postgres.name_problem(long_name))
 try:
     Dialect.postgres.quote_string("a\0b")
     print("postgres, NUL in a string: quoted")
-except RuntimeError:
-    print("postgres, NUL in a string: refused, " + Dialect.postgres.string_problem("a\0b"))
+except SqlProblem as e:
+    print("postgres, NUL in a string: refused, " + e.problem)
 try:
     Identifier.named(long_name)
     print("Identifier, 64 bytes: named")
-except RuntimeError:
-    print("Identifier, 64 bytes: refused, " + identifier_problem(long_name))
+except SqlProblem as e:
+    print("Identifier, 64 bytes: refused, " + e.problem)
 # end snippet
 
 # The tour stops at what the driver gets. The repo's tests/engines run

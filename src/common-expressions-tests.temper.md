@@ -16,12 +16,8 @@ instead, if there is one.
       let found = lexer.scan(text) ?? lexer.endProblem();
       if (found != null) { return found; }
       let parser = new CommonParser(lexer);
-      let tree: CommonExpr? = parser.parseExpression() orelse null;
-      if (tree != null) {
-        new CommonPrinter(lexer, explicit).print(tree).runs[0]
-      } else {
-        parser.problem ?? "fails"
-      }
+      let tree = parser.parseExpression() catch (e) { return e.problem; };
+      new CommonPrinter(lexer, explicit).print(tree).runs[0]
     }
 
     let checked(text: String): String {
@@ -88,16 +84,14 @@ tokens, as the builder puts it.
         let found = problem;
         if (found != null) { return found; }
         let parser = new CommonParser(lexer);
-        let parsed: CommonExpr? = parser.parseExpression() orelse null;
-        if (parsed != null) { printed(parsed) } else { parser.problem ?? "fails" }
+        printed(parser.parseExpression() catch (e) { return e.problem; })
       }
 
 `printed` checks a tree and prints it, or gives the problem.
 
       private printed(tree: CommonExpr): String {
         let checker = new CommonChecker(lexer, holes.toList(), commonTargets());
-        let kind = checker.check(tree) orelse -1;
-        if (kind < 0) { return checker.problem ?? "fails"; }
+        checker.check(tree) catch (e) { return e.problem; };
         let printed = new CommonPrinter(lexer, false).print(tree);
         let out = new StringBuilder();
         for (var i = 0; i < printed.runs.length; i += 1) {

@@ -59,7 +59,7 @@ b.AppendSafe(", ");
 b.AppendInt(9);
 b.AppendSafe(") ORDER BY name NULLS LAST LIMIT ");
 b.AppendInt(10);
-var q = b.Build(); // throws an Exception if the query is refused
+var q = b.Build(); // throws SqlProblem if the query is refused
 
 // Rendered for Dialect.Common, it's the canonical form, for logs.
 Console.WriteLine("common: " + q.Render(Dialect.Common, PlaceholderStyle.Question).Sql);
@@ -283,8 +283,8 @@ Section("9. Quoting by hand");
 
 // snippet: quoting
 // For tools that write SQL text themselves, such as DDL defaults. Each
-// throws an Exception rather than change what it can't write, and a
-// ...Problem method says why.
+// throws a SqlProblem, which says why, rather than change what it can't
+// write; a ...Problem method says why without throwing.
 Console.WriteLine("mysql name: " + Dialect.Mysql.QuoteName("my `table`"));
 Console.WriteLine("mysql string: " + Dialect.Mysql.QuoteString(@"it's \ fine"));
 Console.WriteLine("postgres string: " + Dialect.Postgres.QuoteString(@"it's \ fine"));
@@ -295,18 +295,18 @@ try
     Dialect.Postgres.QuoteString("a\0b");
     Console.WriteLine("postgres, NUL in a string: quoted");
 }
-catch (Exception)
+catch (SqlProblem e)
 {
-    Console.WriteLine("postgres, NUL in a string: refused, " + Dialect.Postgres.StringProblem("a\0b"));
+    Console.WriteLine("postgres, NUL in a string: refused, " + e.Problem);
 }
 try
 {
     Identifier.Named(longName);
     Console.WriteLine("Identifier, 64 bytes: named");
 }
-catch (Exception)
+catch (SqlProblem e)
 {
-    Console.WriteLine("Identifier, 64 bytes: refused, " + IdentifierProblem(longName));
+    Console.WriteLine("Identifier, 64 bytes: refused, " + e.Problem);
 }
 // end snippet
 

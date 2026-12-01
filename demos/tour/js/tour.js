@@ -4,7 +4,7 @@
 // print the same text. See demos/README.md for how to run them.
 
 // snippet: setup
-import { Dialect, Identifier, PlaceholderStyle, QueryBuilder, identifierProblem } from "wherewith";
+import { Dialect, Identifier, PlaceholderStyle, QueryBuilder, SqlProblem } from "wherewith";
 
 // Each database, with a placeholder style its drivers take.
 const databases = [
@@ -268,8 +268,8 @@ section("9. Quoting by hand");
 
 // snippet: quoting
 // For tools that write SQL text themselves, such as DDL defaults. Each
-// throws rather than change what it can't write, and a ...Problem method
-// says why.
+// throws a SqlProblem, which says why, rather than change what it can't
+// write; a ...Problem method says why without throwing.
 console.log("mysql name: " + Dialect.mysql.quoteName("my `table`"));
 console.log("mysql string: " + Dialect.mysql.quoteString("it's \\ fine"));
 console.log("postgres string: " + Dialect.postgres.quoteString("it's \\ fine"));
@@ -278,14 +278,16 @@ console.log("postgres, 64-byte name: " + Dialect.postgres.nameProblem(longName))
 try {
   Dialect.postgres.quoteString("a\0b");
   console.log("postgres, NUL in a string: quoted");
-} catch {
-  console.log("postgres, NUL in a string: refused, " + Dialect.postgres.stringProblem("a\0b"));
+} catch (e) {
+  if (!(e instanceof SqlProblem)) throw e;
+  console.log("postgres, NUL in a string: refused, " + e.problem);
 }
 try {
   Identifier.named(longName);
   console.log("Identifier, 64 bytes: named");
-} catch {
-  console.log("Identifier, 64 bytes: refused, " + identifierProblem(longName));
+} catch (e) {
+  if (!(e instanceof SqlProblem)) throw e;
+  console.log("Identifier, 64 bytes: refused, " + e.problem);
 }
 // end snippet
 

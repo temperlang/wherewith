@@ -374,7 +374,7 @@ the checks. Reading it changes nothing, so a template that's only half
 written can still be finished, and narrower targets can still relax a
 check.
 
-    test("templateProblem before build") {
+    test("templateProblem before build") { test =>
       let divided = new QueryBuilder(Dialect.common);
       divided.appendSafe("SELECT a / 2 FROM t");
       let half = "/ without a float operand; databases divide integers differently, at line 1, column 10: SELECT a / 2 FROM t";
@@ -401,7 +401,7 @@ check.
       b.appendSafe(" ORDER BY name");
       assert(qmarks(b.build() orelse panic()) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?) ORDER BY \"name\"");
       assert(qmarks(q) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?)");
-      assert(!(do { Query.checked(new CommonCheck(q.parts, q.targets, null, "no")); true } orelse false));
+      test.assertPanics { Query.checked(new CommonCheck(q.parts, q.targets, null, "no")); }
 
       // A null value at = is a check, so it shows before build too.
       let nulled = new QueryBuilder(Dialect.common);
@@ -502,11 +502,11 @@ anything else.
 can't.
 
     let quotedString(d: Dialect, s: String): String {
-      d.quoteString(s) orelse "refused: ${d.stringProblem(s) ?? ""}"
+      d.quoteString(s) catch (e) { "refused: ${e.problem}" }
     }
 
     let quotedName(d: Dialect, s: String): String {
-      d.quoteName(s) orelse "refused: ${d.nameProblem(s) ?? ""}"
+      d.quoteName(s) catch (e) { "refused: ${e.problem}" }
     }
 
 `withHole` builds a template for a dialect, as its tag would: `before`,

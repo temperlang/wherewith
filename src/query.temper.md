@@ -93,16 +93,16 @@ callable too, with the same danger; use `unchecked`, which says so.
 `checked` is how a common `QueryBuilder` hands over a template it has
 checked, with the tree its checks parsed, so `build` doesn't parse it
 again. Only a builder makes a `TemplateCheck`, and only one that passed
-makes a query; anything else bubbles. Use a `QueryBuilder` or a tag.
+makes a query; anything else panics. Use a `QueryBuilder` or a tag.
 
-      public static checked(check: TemplateCheck): Query throws Bubble {
+      public static checked(check: TemplateCheck): Query {
         if (check is CommonCheck) {
           let common = check.common;
           if (check.problem == null && common != null) {
             return new Query(Dialect.common, check.parts, check.targets, common);
           }
         }
-        bubble()
+        panic()
       }
 
 ### Rendering
@@ -122,13 +122,14 @@ checked for (its `targets`), it's that database's SQL, written as the
 with that database's own lexer, as its tag would check it, so a value
 can't land in a quote or comment there.
 
-Rendering bubbles if `renderProblem` finds a problem: a dialect other
+Rendering throws `SqlProblem` if `renderProblem` finds a problem: a dialect other
 than the query's, or than a common query's targets, or a named style
 whose marker is in the text.
 
-      public render(dialect: Dialect, style: PlaceholderStyle): RenderedQuery throws Bubble {
+      public render(dialect: Dialect, style: PlaceholderStyle): RenderedQuery throws SqlProblem {
         let w = written(dialect, style);
-        if (w.problem != null) { bubble() }
+        let problem = w.problem;
+        if (problem != null) { throw new SqlProblem(problem) }
         let parts = w.parts;
         if (common == null) { return joined(parts, params, dialect, style); }
         let values = new ListBuilder<SqlValue>();
@@ -187,11 +188,12 @@ misread it.
 
 `renderedParts` gives the parts a query renders as for a dialect: for a
 common query, its tree written for that database, with names in the
-text; for others, its own parts. It bubbles as `render` does.
+text; for others, its own parts. It throws as `render` does.
 
-      public renderedParts(dialect: Dialect): List<QueryPart> throws Bubble {
+      public renderedParts(dialect: Dialect): List<QueryPart> throws SqlProblem {
         let w = written(dialect, PlaceholderStyle.question);
-        if (w.problem != null) { bubble() }
+        let problem = w.problem;
+        if (problem != null) { throw new SqlProblem(problem) }
         w.parts
       }
 
@@ -270,9 +272,10 @@ send SQL the database could read differently.
           else -> do {};
         }
       }
-      let built: Query? = b.build() orelse null;
-      if (built != null) { return null; }
-      "common query rendered for ${dialect.name} fails its lexer: ${b.templateProblem ?? ""}"
+      b.build() catch (e) {
+        return "common query rendered for ${dialect.name} fails its lexer: ${e.problem}";
+      };
+      null
     }
 
     let hasDialect(dialects: List<Dialect>, dialect: Dialect): Boolean {
@@ -384,7 +387,7 @@ mistake can't misplace a parameter:
   stays code.
 
 Text passed to `appendSafe` is trusted SQL; consecutive calls join up
-before they're checked. A mistake makes `build` bubble, with
+before they're checked. A mistake makes `build` throw `SqlProblem`, with
 `templateProblem` saying why (and, for the common dialect, where); for
 a tag, it panics.
 
@@ -502,10 +505,11 @@ which MySQL's default profile reads as an escape, is fine for
         }
         if (x.dialect.name == "common") {
           // Written for this dialect, and checked with its lexer.
-          let rendered: List<QueryPart>? = x.renderedParts(dialect) orelse null;
-          if (rendered == null) {
-            fail(lexer.locate("nested common query: ${x.renderProblem(dialect, PlaceholderStyle.question) ?? ""}"));
-          } else if (hole(holeQuery)) {
+          let rendered: List<QueryPart>? = x.renderedParts(dialect) catch (e) {
+            fail(lexer.locate("nested common query: ${e.problem}"));
+            null
+          };
+          if (rendered != null && hole(holeQuery)) {
             for (let p of rendered) { parts.add(p); }
           }
           return;
@@ -558,13 +562,14 @@ start and end.
         if (common != null) { holes.add(part); }
       }
 
-      public build(): Query throws Bubble {
+      public build(): Query throws SqlProblem {
         flush();
         if (lexer.inLineComment) {
           appendSafe("\n");
           flush();
         }
-        if (templateProblem != null) { bubble() }
+        let problem = templateProblem;
+        if (problem != null) { throw new SqlProblem(problem) }
         // A common template's check is done, by `templateProblem`.
         let check = this.check;
         if (check != null) { return Query.checked(check); }

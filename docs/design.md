@@ -148,8 +148,13 @@ Done:
 
 - `Dialect`, with profiles `Dialect.sqlite`, `Dialect.postgres`,
   `Dialect.mysql`, `Dialect.mysqlNoBackslashEscapes`, and
-  `Dialect.duckdb` (private constructor). Methods: `quoteName` and `quoteString`, which bubble on
-  bad input, and `nameProblem` and `stringProblem`, which say why.
+  `Dialect.duckdb` (private constructor). Methods: `quoteName` and `quoteString`, which throw
+  `SqlProblem` on bad input, and `nameProblem` and `stringProblem`,
+  which say why without throwing.
+- Errors: `SqlProblem`, under one root, `WherewithError`, with a
+  `problem` message, the same the matching `…Problem()` gives (for SQL
+  text, with where it is). `Query.checked` with a check that didn't
+  pass is misuse, and panics.
 - `Identifier.named(name)`: a name that quotes safely in every dialect,
   for template holes.
 - `Query`: a query for one dialect, as a list of parts: `QueryText`
@@ -178,7 +183,7 @@ Done:
   written in a `PlaceholderStyle`, chosen at render time: `question`
   (`?`), `dollarNumbered` (`$1`), `percentS` (`%s`, doubling every `%`
   in the text and names), `atNamed` (`@p1`), or `colonNamed` (`:p1`).
-  It bubbles for a dialect other than the query's, since the same text
+  It throws `SqlProblem` for a dialect other than the query's, since the same text
   can read differently there, and for a named style whose marker is
   anywhere in the text; `renderProblem` says why. The two MySQL
   profiles share their queries, since they check templates with the
@@ -194,8 +199,8 @@ Done:
   text, `append` overloads for values, `SqlValue`, `Identifier`, and
   `Query` (of the same dialect, as for rendering, or a common query,
   rendered for the builder's database), and `build`, which
-  bubbles on a mistake, with `templateProblem` saying why.
-  `templateProblem` gives the problem `build` would bubble for
+  throws `SqlProblem` on a mistake, with `templateProblem` saying why.
+  `templateProblem` gives the problem `build` would throw for
   without building: lexing, the template's end, and, for the common
   dialect, the parser and the checks. Reading it changes nothing, so a
   half-written template can be finished; a common template's parse and
@@ -335,10 +340,10 @@ common query renders for every profile:
   gives the check's message.
 - **Targets.** A builder checks for every profile by default, or
   fewer, set with `targets`. The query records them, and renders only
-  for them; rendering for another database bubbles.
+  for them; rendering for another database throws.
 - **Builder.** `new QueryBuilder(Dialect.common)` takes the same
   `appendSafe` and `append` calls, and `build` parses and checks,
-  bubbling with `templateProblem`, which gives the same problem before
+  throwing `SqlProblem` with the problem `templateProblem` gives before
   `build` runs; the tag panics, as other tags do.
 - **Holes by kind.** A value (`String`, `Int`, `SqlValue`, …) goes
   only where the grammar takes an expression or a `LIMIT` count; an
@@ -1104,8 +1109,8 @@ Each has a recommendation, but stays open until decided.
    differences such as its `SQL_MODE=ORACLE`? Recommended: share them
    until a real difference matters.
 5. **Template mistakes:** panic when the tag is used (now), or make
-   every template bubble, which Rust would see as a `Result`?
-   Recommended: templates panic, and the builder bubbles.
+   every template throw, which Rust would see as a `Result`?
+   Recommended: templates panic, and the builder throws.
 6. **Whitelists:** which lists first, and how strict per dialect
    (`ColumnType` differs the most)? Recommended: start with SQLite's
    column types, defaults, foreign-key actions, functions, and

@@ -253,11 +253,10 @@ How deep an expression may nest.
 ## The parser
 
 A recursive-descent parser over a lexer's tokens, once the lexer has
-read the whole template without a problem. It bubbles on the first
-problem, which `problem` then gives, placed as the lexer places its
-own. Its token helpers are public for the
-[statement parser](common-statements.temper.md), which works on the
-same tokens.
+read the whole template without a problem. It throws `SqlProblem` on
+the first problem, placed as the lexer places its own. Its token
+helpers are public for the [statement
+parser](common-statements.temper.md), which works on the same tokens.
 
     class CommonParser(public lexer: CommonLexer) {
       private var pos: Int = 0;
@@ -267,35 +266,32 @@ same tokens.
       // The arithmetic operator outside parentheses in the operand just
       // read, if any, since `||` beside one needs parentheses.
       private var bareAt: CommonToken? = null;
-      public var problem: String? = null;
 
 `parseExpression` reads the whole template as one expression.
 
-      public parseExpression(): CommonExpr throws Bubble {
+      public parseExpression(): CommonExpr throws SqlProblem {
         let e = expression();
         let t = peek();
         if (t != null) {
-          if (isSymbol(t, char')')) { report("unmatched )", t); }
-          report("expected the end of the expression", t);
-          bubble()
+          throw problemAt(if (isSymbol(t, char')')) { "unmatched )" } else { "expected the end of the expression" }, t);
         }
         e
       }
 
 `parseStatement` reads the whole template as one statement.
 
-      public parseStatement(): CommonStatement throws Bubble {
+      public parseStatement(): CommonStatement throws SqlProblem {
         new StatementParser(this).whole()
       }
 
-      public expression(): CommonExpr throws Bubble {
+      public expression(): CommonExpr throws SqlProblem {
         enter();
         let e = disjunction();
         nesting -= 1;
         e
       }
 
-      private disjunction(): CommonExpr throws Bubble {
+      private disjunction(): CommonExpr throws SqlProblem {
         let first = conjunction();
         if (!isKeyword(peek(), "or")) { return first; }
         let at = advance();
@@ -312,7 +308,7 @@ same tokens.
         deep(new ChainExpr(at, depth + 1, opOr, operands.toList()))
       }
 
-      private conjunction(): CommonExpr throws Bubble {
+      private conjunction(): CommonExpr throws SqlProblem {
         let first = negation();
         if (!isKeyword(peek(), "and")) { return first; }
         let at = advance();
@@ -329,7 +325,7 @@ same tokens.
         deep(new ChainExpr(at, depth + 1, opAnd, operands.toList()))
       }
 
-      private negation(): CommonExpr throws Bubble {
+      private negation(): CommonExpr throws SqlProblem {
         if (!isKeyword(peek(), "not")) { return predicate(); }
         let at = advance();
         enter();
@@ -340,7 +336,7 @@ same tokens.
 
 A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
 
-      private predicate(): CommonExpr throws Bubble {
+      private predicate(): CommonExpr throws SqlProblem {
         let left = concatenation();
         if (peek() == null) { return left; }
         let t = lexer.tokens[pos];
@@ -354,13 +350,13 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
           advance();
           let negated = isKeyword(peek(), "not");
           if (negated) { advance(); }
-          if (!isKeyword(peek(), "null")) { report("expected NULL", peek()); bubble() }
+          if (!isKeyword(peek(), "null")) { throw problemAt("expected NULL", peek()) }
           advance();
           e = new IsNullExpr(t, left.depth + 1, left, negated);
         } else {
           let negated = isKeyword(t, "not");
           if (negated) {
-            if (!negatable(peekAt(1))) { report("expected IN, BETWEEN, or LIKE after NOT", peekAt(1)); bubble() }
+            if (!negatable(peekAt(1))) { throw problemAt("expected IN, BETWEEN, or LIKE after NOT", peekAt(1)) }
             advance();
           }
           let word = peek();
@@ -370,7 +366,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
           } else if (isKeyword(word, "between")) {
             advance();
             let low = concatenation();
-            if (!isKeyword(peek(), "and")) { report("expected AND", peek()); bubble() }
+            if (!isKeyword(peek(), "and")) { throw problemAt("expected AND", peek()) }
             advance();
             let high = concatenation();
             let depth = larger(left.depth, larger(low.depth, high.depth)) + 1;
@@ -382,25 +378,24 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
             if (isKeyword(peek(), "escape")) {
               advance();
               let s = peek();
-              if (s == null || s.kind != tokenString) { report("expected a string after ESCAPE", s); bubble() }
+              if (s == null || s.kind != tokenString) { throw problemAt("expected a string after ESCAPE", s) }
               escape = advance();
             }
             e = new LikeExpr(t, larger(left.depth, pattern.depth) + 1, left, negated, pattern, escape);
           } else if (isKeyword(word, "ilike")) {
-            report("ILIKE isn't common SQL", word);
-            bubble()
+            throw problemAt("ILIKE isn't common SQL", word);
           } else {
             return left;
           }
         }
         let after = peek();
-        if (startsPredicate(after)) { report("comparisons don't chain; add parentheses", after); bubble() }
+        if (startsPredicate(after)) { throw problemAt("comparisons don't chain; add parentheses", after) }
         deep(e)
       }
 
 `IN`, after the keyword: a nested query, or a list.
 
-      private inPredicate(at: CommonToken, left: CommonExpr, negated: Boolean): CommonExpr throws Bubble {
+      private inPredicate(at: CommonToken, left: CommonExpr, negated: Boolean): CommonExpr throws SqlProblem {
         expectSymbol(char'(');
         if (startsQuery(peek())) {
           let query = subquery();
@@ -421,7 +416,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
 
 `||` chains, refusing an arithmetic operand outside parentheses.
 
-      private concatenation(): CommonExpr throws Bubble {
+      private concatenation(): CommonExpr throws SqlProblem {
         let first = sum();
         if (comparison(peek()) != opConcat) { return first; }
         let at = advance();
@@ -440,15 +435,14 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         deep(new ChainExpr(at, depth + 1, opConcat, operands.toList()))
       }
 
-      private tightBeside(): Void throws Bubble {
+      private tightBeside(): Void throws SqlProblem {
         let bare = bareAt;
         if (bare != null) {
-          report("arithmetic beside || needs parentheses; databases group them differently", bare);
-          bubble()
+          throw problemAt("arithmetic beside || needs parentheses; databases group them differently", bare);
         }
       }
 
-      private sum(): CommonExpr throws Bubble {
+      private sum(): CommonExpr throws SqlProblem {
         var e = product();
         var bare = bareAt;
         while (true) {
@@ -463,7 +457,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         e
       }
 
-      private product(): CommonExpr throws Bubble {
+      private product(): CommonExpr throws SqlProblem {
         var e = unary();
         var bare: CommonToken? = null;
         while (true) {
@@ -478,7 +472,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         e
       }
 
-      private unary(): CommonExpr throws Bubble {
+      private unary(): CommonExpr throws SqlProblem {
         let op = comparison(peek());
         if (op != opSub && op != opAdd) { return primary(); }
         let t = advance();
@@ -488,7 +482,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         deep(new UnaryExpr(t, operand.depth + 1, if (op == opSub) { opNeg } else { opPos }, operand))
       }
 
-      private primary(): CommonExpr throws Bubble {
+      private primary(): CommonExpr throws SqlProblem {
         let t = need("expected an expression");
         let kind = t.kind;
         if (kind == tokenInteger || kind == tokenDecimal || kind == tokenString) {
@@ -503,7 +497,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
           return new LiteralExpr(t, 1, literal);
         }
         if (kind == tokenValueHole) {
-          if (isSymbol(peekAt(1), char'.')) { report("value where a name goes", t); bubble() }
+          if (isSymbol(peekAt(1), char'.')) { throw problemAt("value where a name goes", t) }
           advance();
           return new ValueExpr(t, 1, holes - 1);
         }
@@ -512,8 +506,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
           return column();
         }
         if (kind == tokenQueryStart) {
-          report("nested query needs its own parentheses", t);
-          bubble()
+          throw problemAt("nested query needs its own parentheses", t);
         }
         if (isSymbol(t, char'(')) {
           advance();
@@ -541,27 +534,24 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
             advance();
             expectSymbol(char'(');
             let inner = peek();
-            if (!startsQuery(inner)) { report("expected SELECT or a nested query", inner); bubble() }
+            if (!startsQuery(inner)) { throw problemAt("expected SELECT or a nested query", inner) }
             let query = subquery();
             return deep(new ExistsExpr(t, query.depth + 1, query));
           }
           if (word == "not") {
-            report("NOT here needs parentheses", t);
-            bubble()
+            throw problemAt("NOT here needs parentheses", t);
           }
           if (word == "select") {
-            report("a subquery needs its own parentheses", t);
-            bubble()
+            throw problemAt("a subquery needs its own parentheses", t);
           }
         }
-        report("expected an expression", t);
-        bubble()
+        throw problemAt("expected an expression", t);
       }
 
 A subquery, just after its `(`: a `SELECT`, or a nested query, which
 must be one, alone in the parentheses.
 
-      public subquery(): SubqueryExpr throws Bubble {
+      public subquery(): SubqueryExpr throws SqlProblem {
         let t = need("expected SELECT or a nested query");
         enter();
         let statements = new StatementParser(this);
@@ -570,15 +560,13 @@ must be one, alone in the parentheses.
         let close = peek();
         if (!isSymbol(close, char')')) {
           if (t.kind == tokenQueryStart) {
-            report("nested query needs its own parentheses", t);
-          } else {
-            report("expected )", close);
+            throw problemAt("nested query needs its own parentheses", t);
           }
-          bubble()
+          throw problemAt("expected )", close);
         }
         advance();
         let e = new SubqueryExpr(t, query.depth + 1, query);
-        if (e.depth > maxDepth) { report(deepMessage, t); bubble() }
+        if (e.depth > maxDepth) { throw problemAt(deepMessage, t) }
         e
       }
 
@@ -586,17 +574,17 @@ must be one, alone in the parentheses.
         t != null && (t.kind == tokenQueryStart || isKeyword(t, "select"))
       }
 
-      private column(): CommonExpr throws Bubble {
+      private column(): CommonExpr throws SqlProblem {
         let first = name();
         if (!isSymbol(peek(), char'.')) { return new ColumnExpr(first.token, 1, null, first); }
         advance();
         let second = name();
         let dot = peek();
-        if (isSymbol(dot, char'.')) { report("name with more than two parts", dot); bubble() }
+        if (isSymbol(dot, char'.')) { throw problemAt("name with more than two parts", dot) }
         new ColumnExpr(first.token, 1, first, second)
       }
 
-      public name(): CommonName throws Bubble {
+      public name(): CommonName throws SqlProblem {
         let t = need("expected a name");
         let kind = t.kind;
         if (kind != tokenName && kind != tokenQuotedName && kind != tokenWord && kind != tokenNameHole) {
@@ -607,23 +595,20 @@ must be one, alone in the parentheses.
           } else {
             "expected a name"
           };
-          report(message, t);
-          bubble()
+          throw problemAt(message, t);
         }
         if (kind == tokenWord && lexer.tokenText(t) != t.word) {
-          report("bare name not lowercase; quote it to keep its case", t);
-          bubble()
+          throw problemAt("bare name not lowercase; quote it to keep its case", t);
         }
         advance();
         new CommonName(t, if (kind == tokenNameHole) { holes - 1 } else { -1 })
       }
 
-      private call(): CommonExpr throws Bubble {
+      private call(): CommonExpr throws SqlProblem {
         let t = advance();
         let callee = if (t.kind == tokenWord) { commonFunctions.getOr(t.word, 0) } else { 0 };
         if (callee == 0) {
-          report("unknown function ${lexer.tokenText(t)}", t);
-          bubble()
+          throw problemAt("unknown function ${lexer.tokenText(t)}", t);
         }
         advance();
         let args = new ListBuilder<CommonExpr>();
@@ -635,7 +620,7 @@ must be one, alone in the parentheses.
         let d = peek();
         let distinct = isKeyword(d, "distinct");
         if (distinct) {
-          if (!CallExpr.isAggregate(callee)) { report("DISTINCT outside an aggregate", d); bubble() }
+          if (!CallExpr.isAggregate(callee)) { throw problemAt("DISTINCT outside an aggregate", d) }
           advance();
         }
         var depth = 0;
@@ -651,13 +636,12 @@ must be one, alone in the parentheses.
         expectSymbol(char')');
         let most = mostArgs(callee);
         if (args.length < fewestArgs(callee) || (most >= 0 && args.length > most)) {
-          report("${functionNames[callee]} takes ${arityText(callee)}", t);
-          bubble()
+          throw problemAt("${functionNames[callee]} takes ${arityText(callee)}", t);
         }
         deep(new CallExpr(t, depth + 1, callee, distinct, args.toList()))
       }
 
-      private caseExpr(): CommonExpr throws Bubble {
+      private caseExpr(): CommonExpr throws SqlProblem {
         let t = advance();
         var depth = 0;
         var subject: CommonExpr? = null;
@@ -666,13 +650,13 @@ must be one, alone in the parentheses.
           subject = s;
           depth = s.depth;
         }
-        if (!isKeyword(peek(), "when")) { report("expected WHEN", peek()); bubble() }
+        if (!isKeyword(peek(), "when")) { throw problemAt("expected WHEN", peek()) }
         let whens = new ListBuilder<CommonExpr>();
         let thens = new ListBuilder<CommonExpr>();
         while (isKeyword(peek(), "when")) {
           advance();
           let w = expression();
-          if (!isKeyword(peek(), "then")) { report("expected THEN", peek()); bubble() }
+          if (!isKeyword(peek(), "then")) { throw problemAt("expected THEN", peek()) }
           advance();
           let r = expression();
           whens.add(w);
@@ -686,16 +670,16 @@ must be one, alone in the parentheses.
           otherwise = o;
           depth = larger(depth, o.depth);
         }
-        if (!isKeyword(peek(), "end")) { report("expected END", peek()); bubble() }
+        if (!isKeyword(peek(), "end")) { throw problemAt("expected END", peek()) }
         advance();
         deep(new CaseExpr(t, depth + 1, subject, whens.toList(), thens.toList(), otherwise))
       }
 
-      private castExpr(): CommonExpr throws Bubble {
+      private castExpr(): CommonExpr throws SqlProblem {
         let t = advance();
         expectSymbol(char'(');
         let operand = expression();
-        if (!isKeyword(peek(), "as")) { report("expected AS", peek()); bubble() }
+        if (!isKeyword(peek(), "as")) { throw problemAt("expected AS", peek()) }
         advance();
         let named = peek();
         var target = 0;
@@ -711,7 +695,7 @@ must be one, alone in the parentheses.
             0
           };
         }
-        if (target == 0) { report("expected INTEGER, DOUBLE, or TEXT", named); bubble() }
+        if (target == 0) { throw problemAt("expected INTEGER, DOUBLE, or TEXT", named) }
         advance();
         expectSymbol(char')');
         deep(new CastExpr(t, operand.depth + 1, operand, target))
@@ -721,13 +705,12 @@ must be one, alone in the parentheses.
 
       public peek(): CommonToken? { peekAt(0) }
 
-`need` gives the next token, or bubbles with a message at the end.
+`need` gives the next token, or throws with a message at the end.
 
-      public need(message: String): CommonToken throws Bubble {
+      public need(message: String): CommonToken throws SqlProblem {
         let t = peek();
         if (t != null) { return t; }
-        report(message, null);
-        bubble()
+        throw problemAt(message, null);
       }
 
       public peekAt(ahead: Int): CommonToken? {
@@ -809,42 +792,38 @@ Whether a token starts a predicate, which can't follow another.
         isKeyword(t, "in") || isKeyword(t, "between") || isKeyword(t, "like")
       }
 
-      public expectSymbol(c: Int): Void throws Bubble {
+      public expectSymbol(c: Int): Void throws SqlProblem {
         let t = peek();
         if (!isSymbol(t, c)) {
-          report("expected ${shown(c)}", t);
-          bubble()
+          throw problemAt("expected ${shown(c)}", t);
         }
         advance();
       }
 
 ### Depth and problems
 
-      public enter(): Void throws Bubble {
+      public enter(): Void throws SqlProblem {
         nesting += 1;
         if (nesting > maxDepth) {
-          report(deepMessage, peek());
-          bubble()
+          throw problemAt(deepMessage, peek());
         }
       }
 
-      private deep(e: CommonExpr): CommonExpr throws Bubble {
+      private deep(e: CommonExpr): CommonExpr throws SqlProblem {
         if (e.depth > maxDepth) {
-          report(deepMessage, e.at);
-          bubble()
+          throw problemAt(deepMessage, e.at);
         }
         e
       }
 
-`report` places a problem at a token, or at the end for none.
+`problemAt` places a problem at a token, or at the end for none.
 
-      public report(message: String, t: CommonToken?): Void {
-        if (problem != null) { return; }
-        problem = if (t != null) {
+      public problemAt(message: String, t: CommonToken?): SqlProblem {
+        new SqlProblem(if (t != null) {
           lexer.located(message, t.line, t.column, t.offset)
         } else {
           lexer.locate(message)
-        };
+        })
       }
 
       private larger(a: Int, b: Int): Int { if (a > b) { a } else { b } }
@@ -997,11 +976,10 @@ need.
       // Subqueries in expressions around it, whose names could be an
       // outer query's columns.
       public var subqueries: Int = 0;
-      public var problem: String? = null;
 
-`check` gives an expression's kind, or bubbles with `problem`.
+`check` gives an expression's kind, or throws `SqlProblem`.
 
-      public check(e: CommonExpr): Int throws Bubble {
+      public check(e: CommonExpr): Int throws SqlProblem {
         when (e) {
           is LiteralExpr -> do {
             let literal = e.literal;
@@ -1078,7 +1056,7 @@ since MySQL's `DOUBLE` leaves those out of its range; text can't hold
 NUL (PostgreSQL refuses it, and SQLite's functions stop there) or lone
 surrogates, which have no UTF-8 form.
 
-      private value(e: ValueExpr): Int throws Bubble {
+      private value(e: ValueExpr): Int throws SqlProblem {
         let v = holeValue(e.hole);
         if (v is SqlFloat) {
           let x = v.value;
@@ -1131,7 +1109,7 @@ written or from its hole.
 
 Comparisons and arithmetic.
 
-      private binary(e: BinaryExpr): Int throws Bubble {
+      private binary(e: BinaryExpr): Int throws SqlProblem {
         let op = e.op;
         let left = check(e.left);
         let right = check(e.right);
@@ -1177,7 +1155,7 @@ Comparisons and arithmetic.
 
 `AND`, `OR`, and `||`.
 
-      private chain(e: ChainExpr): Int throws Bubble {
+      private chain(e: ChainExpr): Int throws SqlProblem {
         let operands = e.operands;
         for (let operand of operands) {
           let k = check(operand);
@@ -1192,7 +1170,7 @@ Comparisons and arithmetic.
         if (e.op == opConcat) { kindText } else { kindBoolean }
       }
 
-      private like(e: LikeExpr): Int throws Bubble {
+      private like(e: LikeExpr): Int throws SqlProblem {
         textual(check(e.operand), e.operand, "LIKE");
         textual(check(e.pattern), e.pattern, "LIKE");
         let pattern = e.pattern;
@@ -1217,7 +1195,7 @@ Comparisons and arithmetic.
 `escaped` checks an `ESCAPE` string, and a pattern's escapes, if it's
 a literal or a value.
 
-      private escaped(escape: CommonToken, literal: String?, pattern: CommonExpr): Void throws Bubble {
+      private escaped(escape: CommonToken, literal: String?, pattern: CommonExpr): Void throws SqlProblem {
         let esc = lexer.stringValue(escape);
         let c = if (esc.isEmpty) { -1 } else { esc[String.begin] };
         if (c < 0 || esc.next(String.begin) < esc.end) { fail("ESCAPE takes one character", escape); }
@@ -1240,7 +1218,7 @@ a literal or a value.
         }
       }
 
-      private caseKind(e: CaseExpr): Int throws Bubble {
+      private caseKind(e: CaseExpr): Int throws SqlProblem {
         let subject = e.subject;
         let subjectKind = if (subject != null) { check(subject) } else { kindUnknown };
         let whens = e.whens;
@@ -1267,7 +1245,7 @@ a literal or a value.
         mixed(kinds, results, "CASE")
       }
 
-      private cast(e: CastExpr): Int throws Bubble {
+      private cast(e: CastExpr): Int throws SqlProblem {
         let k = check(e.operand);
         let target = e.target;
         let differ = varies(ruleKinds);
@@ -1288,7 +1266,7 @@ a literal or a value.
         if (target == castInteger) { kindInteger } else if (target == castDouble) { kindFloat } else { kindText }
       }
 
-      private call(e: CallExpr): Int throws Bubble {
+      private call(e: CallExpr): Int throws SqlProblem {
         let callee = e.callee;
         let args = e.args;
         let name = functionNames[callee];
@@ -1364,27 +1342,27 @@ a literal or a value.
 
 ### Kinds
 
-      public condition(k: Int, e: CommonExpr): Void throws Bubble {
+      public condition(k: Int, e: CommonExpr): Void throws SqlProblem {
         if ((k == kindInteger || k == kindFloat || k == kindText) && varies(ruleKinds)) {
           fail("${described(k)} where a condition goes", e.at);
         }
       }
 
-      private arithmetic(k: Int, e: CommonExpr): Void throws Bubble {
+      private arithmetic(k: Int, e: CommonExpr): Void throws SqlProblem {
         if ((k == kindBoolean || k == kindText) && varies(ruleKinds)) { fail("${described(k)} in arithmetic", e.at); }
       }
 
-      private numeric(k: Int, e: CommonExpr, name: String): Void throws Bubble {
+      private numeric(k: Int, e: CommonExpr, name: String): Void throws SqlProblem {
         if ((k == kindBoolean || k == kindText) && varies(ruleKinds)) { fail("${described(k)} in ${name}", e.at); }
       }
 
-      private textual(k: Int, e: CommonExpr, name: String): Void throws Bubble {
+      private textual(k: Int, e: CommonExpr, name: String): Void throws SqlProblem {
         if ((k == kindBoolean || k == kindInteger || k == kindFloat) && varies(ruleKinds)) {
           fail("${described(k)} in ${name}", e.at);
         }
       }
 
-      private compare(a: Int, b: Int, at: CommonToken): Void throws Bubble {
+      private compare(a: Int, b: Int, at: CommonToken): Void throws SqlProblem {
         let x = family(a);
         let y = family(b);
         if (x != 0 && y != 0 && x != y && varies(ruleKinds)) { fail("comparing ${described(a)} with ${described(b)}", at); }
@@ -1393,7 +1371,7 @@ a literal or a value.
 `mixed` is the kind of results that may be any of several, as `CASE`
 and `COALESCE` give, refusing kinds that differ.
 
-      private mixed(kinds: ListBuilder<Int>, exprs: ListBuilder<CommonExpr>, name: String): Int throws Bubble {
+      private mixed(kinds: ListBuilder<Int>, exprs: ListBuilder<CommonExpr>, name: String): Int throws SqlProblem {
         var first = kindNull;
         var result = kindNull;
         for (var i = 0; i < kinds.length; i += 1) {
@@ -1420,9 +1398,8 @@ and `COALESCE` give, refusing kinds that differ.
         result
       }
 
-      public fail(message: String, at: CommonToken): Void throws Bubble {
-        problem = lexer.located(message, at.line, at.column, at.offset);
-        bubble()
+      public fail(message: String, at: CommonToken): Void throws SqlProblem {
+        throw new SqlProblem(lexer.located(message, at.line, at.column, at.offset))
       }
 
 `varies` says whether the targets read something differently, by its
@@ -1548,7 +1525,7 @@ null for a division by zero.
         } else if (isFloatZero(b)) {
           null
         } else {
-          (a / b) orelse null
+          a / b
         }
       }
 
@@ -1641,7 +1618,7 @@ turns into a float, DuckDB widens or refuses, and the others refuse;
 or a float that isn't finite, which SQLite and DuckDB give and the
 others refuse.
 
-      private constant(e: CommonExpr): Void throws Bubble {
+      private constant(e: CommonExpr): Void throws SqlProblem {
         let k = constantOf(e, lexer, holes);
         if (k.kind == constantOverflow) {
           fail("constant arithmetic overflows a 64-bit integer; databases differ", e.at);
@@ -1794,19 +1771,19 @@ integers wrap.
       } else if (b == -1i64) {
         integerConstant(0i64, bound)
       } else {
-        // Neither divides by zero, which is all `orelse` covers.
-        integerConstant((a % b) orelse 0i64, bound)
+        // Neither divides by zero.
+        integerConstant(a % b, bound)
       }
     }
 
     let multiplyOverflows(a: Int64, b: Int64): Boolean {
       if (a == 0i64 || b == 0i64) { return false; }
       if (a > 0i64) {
-        if (b > 0i64) { a > ((maxInt64 / b) orelse 0i64) } else { b < ((minInt64 / a) orelse 0i64) }
+        if (b > 0i64) { a > maxInt64 / b } else { b < minInt64 / a }
       } else if (b > 0i64) {
-        a < ((minInt64 / b) orelse 0i64)
+        a < minInt64 / b
       } else {
-        b < ((maxInt64 / a) orelse 0i64)
+        b < maxInt64 / a
       }
     }
 
@@ -2445,11 +2422,10 @@ one, such as a `BIGINT` column or a value, is cast to `INTEGER`.
           let t = target;
           if (t != null) {
             let value = lexer.stringValue(e.at);
-            out.append(t.dialect.quoteString(value) orelse "");
-            if (problem == null) {
-              let found = t.dialect.stringProblem(value);
-              if (found != null) { problem = "${found} for ${t.dialect.name}"; }
-            }
+            out.append(t.dialect.quoteString(value) catch (e) {
+              if (problem == null) { problem = "${e.problem} for ${t.dialect.name}"; }
+              ""
+            });
           } else {
             out.append(lexer.tokenText(e.at));
           }
@@ -2480,11 +2456,10 @@ one, such as a `BIGINT` column or a value, is cast to `INTEGER`.
       public nameValue(value: String): Void {
         let t = target;
         if (t != null) {
-          out.append(t.dialect.quoteName(value) orelse "");
-          if (problem == null) {
-            let found = t.dialect.nameProblem(value);
-            if (found != null) { problem = "${found} for ${t.dialect.name}"; }
-          }
+          out.append(t.dialect.quoteName(value) catch (e) {
+            if (problem == null) { problem = "${e.problem} for ${t.dialect.name}"; }
+            ""
+          });
         } else {
           out.append(canonicalName(value));
         }

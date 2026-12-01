@@ -4,7 +4,7 @@
 //! print the same text. See demos/README.md for how to run them.
 
 // snippet: setup
-use wherewith::{identifier_problem, Dialect, Identifier, PlaceholderStyle, Query, QueryBuilder, SqlValue, SqlValueTrait};
+use wherewith::{Dialect, Identifier, PlaceholderStyle, Query, QueryBuilder, SqlValue, SqlValueTrait};
 
 // Each database, with a placeholder style its drivers take.
 fn databases() -> Vec<(&'static str, Dialect, PlaceholderStyle)> {
@@ -291,8 +291,8 @@ fn main() -> temper_core::Result<()> {
 
     // snippet: quoting
     // For tools that write SQL text themselves, such as DDL defaults. Each
-    // gives an Err rather than change what it can't write, and a _problem
-    // method says why.
+    // gives an Err(SqlProblem), which says why, rather than change what it
+    // can't write; a _problem method says why without an Err.
     println!("mysql name: {}", Dialect::mysql().quote_name("my `table`")?);
     println!("mysql string: {}", Dialect::mysql().quote_string(r"it's \ fine")?);
     println!("postgres string: {}", Dialect::postgres().quote_string(r"it's \ fine")?);
@@ -300,11 +300,11 @@ fn main() -> temper_core::Result<()> {
     println!("postgres, 64-byte name: {}", problem(Dialect::postgres().name_problem(long_name.as_str())));
     match Dialect::postgres().quote_string("a\0b") {
         Ok(_) => println!("postgres, NUL in a string: quoted"),
-        Err(_) => println!("postgres, NUL in a string: refused, {}", problem(Dialect::postgres().string_problem("a\0b"))),
+        Err(e) => println!("postgres, NUL in a string: refused, {}", e.problem()),
     }
     match Identifier::named(long_name.as_str()) {
         Ok(_) => println!("Identifier, 64 bytes: named"),
-        Err(_) => println!("Identifier, 64 bytes: refused, {}", problem(identifier_problem(long_name.as_str()))),
+        Err(e) => println!("Identifier, 64 bytes: refused, {}", e.problem()),
     }
     // end snippet
 

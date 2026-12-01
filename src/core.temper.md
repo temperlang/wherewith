@@ -26,6 +26,13 @@ database differs:
 The [design](../docs/design.md) has the details, with links to each
 database's manual.
 
+Wherewith's errors share one root. `SqlProblem` is why SQL text, a name,
+a string, or a query can't be written safely, the same text the matching
+`…Problem()` check gives (for SQL text, with where it is).
+
+    export sealed interface WherewithError extends Error {}
+    export class SqlProblem(public problem: String) extends WherewithError {}
+
     export class Dialect {
 
 `name` is a short name for the profile, for messages and tests.
@@ -127,11 +134,12 @@ does.
 ### Quoting names
 
 `quoteName` quotes a name (an identifier: a table, a column, or other
-object), or bubbles if `nameProblem` finds one. One name at a time:
+object), or throws `SqlProblem` if `nameProblem` finds one. One name at a time:
 `schema.table` is two names, each quoted.
 
-      public quoteName(name: String): String throws Bubble {
-        if (nameProblem(name) != null) { bubble() }
+      public quoteName(name: String): String throws SqlProblem {
+        let problem = nameProblem(name);
+        if (problem != null) { throw new SqlProblem(problem) }
         let quote = String.fromCodePoint(nameQuote) orelse panic();
         "${quote}${replaceCodePoint(name, nameQuote, "${quote}${quote}")}${quote}"
       }
@@ -171,12 +179,13 @@ surrogates (only possible in languages whose strings are UTF-16).
 
 ### Quoting strings
 
-`quoteString` quotes text as a string literal, or bubbles if
+`quoteString` quotes text as a string literal, or throws `SqlProblem` if
 `stringProblem` finds one. Prefer binding values as parameters; this is
 for SQL that has to be text, such as a `DEFAULT` in DDL.
 
-      public quoteString(value: String): String throws Bubble {
-        if (stringProblem(value) != null) { bubble() }
+      public quoteString(value: String): String throws SqlProblem {
+        let problem = stringProblem(value);
+        if (problem != null) { throw new SqlProblem(problem) }
         var sbOrNull: StringBuilder? = null;
         var upTo = String.begin;
         let end = value.end;
@@ -248,8 +257,9 @@ quoted, as SQL text.
 
       public toString(): String { name }
 
-      public static named(name: String): Identifier throws Bubble {
-        if (identifierProblem(name) != null) { bubble() }
+      public static named(name: String): Identifier throws SqlProblem {
+        let problem = identifierProblem(name);
+        if (problem != null) { throw new SqlProblem(problem) }
         new Identifier(name)
       }
     }

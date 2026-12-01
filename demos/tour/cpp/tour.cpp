@@ -14,10 +14,8 @@
 
 using temper::core::NullableParam;
 using temper::core::Str;
-using temper::core::TemperBubble;
 using wherewith::Dialect;
 using wherewith::Identifier;
-using wherewith::identifierProblem;
 using wherewith::PlaceholderStyle;
 using wherewith::Query;
 using wherewith::QueryBuilder;
@@ -35,7 +33,7 @@ std::vector<std::tuple<std::string, std::shared_ptr<Dialect>, std::shared_ptr<Pl
 
 void forEachDatabase(std::shared_ptr<Query> const &q) {
   for (auto const &db : databases()) {
-    std::cout << std::get<0>(db) << ": " << q->render(std::get<1>(db), std::get<2>(db))->sql << "\n";
+    std::cout << std::get<0>(db) << ": " << q->render(std::get<1>(db), std::get<2>(db)).value()->sql << "\n";
   }
 }
 
@@ -97,7 +95,7 @@ std::string search(std::string const &word, int minTotal, std::shared_ptr<Identi
   b->appendInt(20);
   b->appendSafe(" OFFSET ");
   b->appendInt(page * 20);
-  return b->build()->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered())->sql;
+  return b->build().value()->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql;
 }
 // end snippet
 
@@ -114,10 +112,10 @@ int main() {
   b->appendInt(9);
   b->appendSafe(") ORDER BY name NULLS LAST LIMIT ");
   b->appendInt(10);
-  auto q = b->build();  // throws TemperBubble if the query is refused
+  auto q = b->build().value();  // build gives an Expected, an error if the query is refused
 
   // Rendered for Dialect::common(), it's the canonical form, for logs.
-  std::cout << "common: " << q->render(Dialect::common(), PlaceholderStyle::question())->sql << "\n";
+  std::cout << "common: " << q->render(Dialect::common(), PlaceholderStyle::question()).value()->sql << "\n";
   // PostgreSQL already sorts nulls last going up, so it needs no NULLS LAST,
   // and MySQL has no NULLS, so it sorts by name IS NULL first.
   forEachDatabase(q);
@@ -135,17 +133,17 @@ int main() {
   // A hole sends the value apart from the SQL, for the driver to bind.
   b = common("SELECT id FROM students WHERE name = ");
   b->appendString(name);
-  auto r = b->build()->render(Dialect::sqlite(), PlaceholderStyle::question());
+  auto r = b->build().value()->render(Dialect::sqlite(), PlaceholderStyle::question()).value();
   std::cout << "wherewith: " << r->sql << "\n";
   std::cout << "params: " << shown(*r->params) << "\n";
 
   // A name from outside is an Identifier, quoted for each database, never
   // a value or SQL.
   b = common("SELECT * FROM ");
-  b->appendIdentifier(Identifier::named("students\"; DROP TABLE x; --"));
-  q = b->build();
-  std::cout << "a hostile name: " << q->render(Dialect::sqlite(), PlaceholderStyle::question())->sql << "\n";
-  std::cout << "in MySQL: " << q->render(Dialect::mysql(), PlaceholderStyle::percentS())->sql << "\n";
+  b->appendIdentifier(Identifier::named("students\"; DROP TABLE x; --").value());
+  q = b->build().value();
+  std::cout << "a hostile name: " << q->render(Dialect::sqlite(), PlaceholderStyle::question()).value()->sql << "\n";
+  std::cout << "in MySQL: " << q->render(Dialect::mysql(), PlaceholderStyle::percentS()).value()->sql << "\n";
 
   // A hole inside quotes is refused: it would be text, not a value.
   b = common("SELECT id FROM students WHERE name = '");
@@ -190,23 +188,23 @@ int main() {
   // MySQL's || means OR, so it's CONCAT there.
   std::string text = "SELECT id || ':' || name AS tag FROM people";
   std::cout << text << "\n";
-  forEachDatabase(common(text)->build());
+  forEachDatabase(common(text)->build().value());
   // Each database names its types differently, and MySQL's LENGTH counts
   // bytes, not characters.
   text = "SELECT CAST(score AS INTEGER) AS s, CAST(id AS TEXT) AS t, LENGTH(name) AS n FROM people";
   std::cout << text << "\n";
-  forEachDatabase(common(text)->build());
+  forEachDatabase(common(text)->build().value());
   // Where nulls sort differs, and so does OFFSET without LIMIT.
   b = common("SELECT name FROM people ORDER BY nick DESC OFFSET ");
   b->appendInt(20);
   std::cout << "SELECT name FROM people ORDER BY nick DESC OFFSET ${20}\n";
-  forEachDatabase(b->build());
+  forEachDatabase(b->build().value());
   // PostgreSQL can't guess a lone parameter's type, so it gets a cast.
   b = common("SELECT ");
   b->appendString("hi");
   b->appendSafe(" AS greeting");
   std::cout << "SELECT ${\"hi\"} AS greeting\n";
-  forEachDatabase(b->build());
+  forEachDatabase(b->build().value());
   // end snippet
 
   section("5. Queries in queries");
@@ -215,18 +213,18 @@ int main() {
   auto big = common("SELECT user_id FROM orders WHERE total > ");
   big->appendInt(100);
   b = common("SELECT name FROM users WHERE id IN (");
-  b->appendQuery(big->build());
+  b->appendQuery(big->build().value());
   b->appendSafe(") AND active = ");
   b->appendString("yes");
-  q = b->build();
+  q = b->build().value();
   // The inner query's parameters are numbered with the outer query's.
-  std::cout << "postgres: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered())->sql << "\n";
-  std::cout << "mysql: " << q->render(Dialect::mysql(), PlaceholderStyle::percentS())->sql << "\n";
+  std::cout << "postgres: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql << "\n";
+  std::cout << "mysql: " << q->render(Dialect::mysql(), PlaceholderStyle::percentS()).value()->sql << "\n";
   // And it's checked again as part of the whole, with problems at its hole.
   auto inner = common("SELECT user_id FROM orders LIMIT ");
   inner->appendInt(5);
   b = common("SELECT name FROM people WHERE id IN (");
-  b->appendQuery(inner->build());
+  b->appendQuery(inner->build().value());
   b->appendSafe(")");
   std::cout << "with LIMIT inside: " << problem(b->get_templateProblem()) << "\n";
   // end snippet
@@ -234,10 +232,10 @@ int main() {
   section("6. Building queries in code");
 
   // snippet: dynamic
-  auto created = Identifier::named("created");
+  auto created = Identifier::named("created").value();
   std::cout << search("", -1, created, false, 0) << "\n";
   std::cout << search("Launch", -1, created, false, 0) << "\n";
-  std::cout << search("", 100, Identifier::named("total"), true, 2) << "\n";
+  std::cout << search("", 100, Identifier::named("total").value(), true, 2) << "\n";
 
   // A query for fewer databases relaxes the checks for the others: MySQL
   // reads \ in a string as an escape, so it's refused only while MySQL is
@@ -246,8 +244,8 @@ int main() {
   b->set_targets(std::make_shared<std::vector<std::shared_ptr<Dialect>>>(
       std::vector<std::shared_ptr<Dialect>>{Dialect::postgres(), Dialect::sqlite()}));
   b->appendSafe("SELECT 'C:\\temp' AS p");
-  q = b->build();
-  std::cout << "for postgres and sqlite: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered())->sql
+  q = b->build().value();
+  std::cout << "for postgres and sqlite: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql
             << "\n";
   std::cout << "for mysql: " << problem(q->renderProblem(Dialect::mysql(), PlaceholderStyle::percentS())) << "\n";
   // end snippet
@@ -260,7 +258,7 @@ int main() {
   // values with Python's % formatting.
   b = common("SELECT name FROM users WHERE name LIKE 'a%' ESCAPE '!' AND id = ");
   b->appendInt(1);
-  q = b->build();
+  q = b->build().value();
   std::vector<std::shared_ptr<PlaceholderStyle>> styles = {
       PlaceholderStyle::question(),
       PlaceholderStyle::dollarNumbered(),
@@ -269,13 +267,13 @@ int main() {
       PlaceholderStyle::colonNamed(),
   };
   for (auto const &style : styles) {
-    std::cout << style->toString() << ": " << q->render(Dialect::sqlite(), style)->sql << "\n";
+    std::cout << style->toString() << ": " << q->render(Dialect::sqlite(), style).value()->sql << "\n";
   }
   // A named style refuses text holding its marker, which a driver could
   // misread as a name.
   b = common("SELECT 'a:b' AS s FROM users WHERE id = ");
   b->appendInt(1);
-  auto found = b->build()->renderProblem(Dialect::sqlite(), PlaceholderStyle::colonNamed());
+  auto found = b->build().value()->renderProblem(Dialect::sqlite(), PlaceholderStyle::colonNamed());
   std::cout << "colonNamed with 'a:b': " << problem(found) << "\n";
   // end snippet
 
@@ -288,16 +286,16 @@ int main() {
   b->appendSafe("INSERT INTO tags (name) VALUES (");
   b->appendString("sql");
   b->appendSafe(") ON CONFLICT (name) DO NOTHING RETURNING id");
-  q = b->build();
-  std::cout << "upsert: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered())->sql << "\n";
+  q = b->build().value();
+  std::cout << "upsert: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql << "\n";
   // It renders only for its own database.
   std::cout << "for mysql: " << problem(q->renderProblem(Dialect::mysql(), PlaceholderStyle::percentS())) << "\n";
   // A common query nests in it, rendered for that database.
   b = QueryBuilder::make(Dialect::postgres());
   b->appendSafe("SELECT jsonb_agg(x) FROM (");
-  b->appendQuery(big->build());
+  b->appendQuery(big->build().value());
   b->appendSafe(") AS s(x)");
-  std::cout << "nested: " << b->build()->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered())->sql << "\n";
+  std::cout << "nested: " << b->build().value()->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql << "\n";
   // # starts a comment in MySQL only, so a value after it would vanish.
   b = QueryBuilder::make(Dialect::mysql());
   b->appendSafe("SELECT * FROM t WHERE a = 1 # ");
@@ -309,25 +307,25 @@ int main() {
 
   // snippet: quoting
   // For tools that write SQL text themselves, such as DDL defaults. Each
-  // throws TemperBubble rather than change what it can't write, and a
-  // ...Problem method says why.
-  std::cout << "mysql name: " << Dialect::mysql()->quoteName("my `table`") << "\n";
-  std::cout << "mysql string: " << Dialect::mysql()->quoteString("it's \\ fine") << "\n";
-  std::cout << "postgres string: " << Dialect::postgres()->quoteString("it's \\ fine") << "\n";
+  // gives an Expected holding a SqlProblem, which says why, rather than
+  // change what it can't write; a ...Problem method says why alone.
+  std::cout << "mysql name: " << Dialect::mysql()->quoteName("my `table`").value() << "\n";
+  std::cout << "mysql string: " << Dialect::mysql()->quoteString("it's \\ fine").value() << "\n";
+  std::cout << "postgres string: " << Dialect::postgres()->quoteString("it's \\ fine").value() << "\n";
   std::string longName(64, 'n');
   std::cout << "postgres, 64-byte name: " << problem(Dialect::postgres()->nameProblem(longName)) << "\n";
   std::string withNul("a\0b", 3);
-  try {
-    Dialect::postgres()->quoteString(withNul);
+  auto quoted = Dialect::postgres()->quoteString(withNul);
+  if (quoted) {
     std::cout << "postgres, NUL in a string: quoted\n";
-  } catch (TemperBubble const &) {
-    std::cout << "postgres, NUL in a string: refused, " << problem(Dialect::postgres()->stringProblem(withNul)) << "\n";
+  } else {
+    std::cout << "postgres, NUL in a string: refused, " << quoted.error()->problem << "\n";
   }
-  try {
-    Identifier::named(longName);
+  auto named = Identifier::named(longName);
+  if (named) {
     std::cout << "Identifier, 64 bytes: named\n";
-  } catch (TemperBubble const &) {
-    std::cout << "Identifier, 64 bytes: refused, " << problem(identifierProblem(longName)) << "\n";
+  } else {
+    std::cout << "Identifier, 64 bytes: refused, " << named.error()->problem << "\n";
   }
   // end snippet
 

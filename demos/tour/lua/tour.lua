@@ -7,7 +7,6 @@
 local wherewith = require("wherewith")
 local Dialect, Identifier = wherewith.Dialect, wherewith.Identifier
 local PlaceholderStyle, QueryBuilder = wherewith.PlaceholderStyle, wherewith.QueryBuilder
-local identifierProblem = wherewith.identifierProblem
 -- Temper's runtime gives temper.null, not nil, for no value. It's a
 -- table, so it's truthy; null_to_nil turns it into nil.
 local null_to_nil = require("temper-core").null_to_nil
@@ -283,22 +282,25 @@ section("9. Quoting by hand")
 
 -- snippet: quoting
 -- For tools that write SQL text themselves, such as DDL defaults. Each
--- raises an error rather than change what it can't write, which pcall
--- catches, and a ...Problem method says why.
+-- raises a SqlProblem, which pcall catches and which says why, rather
+-- than change what it can't write; a ...Problem method says why without
+-- raising.
 print("mysql name: " .. Dialect.mysql:quoteName("my `table`"))
 print("mysql string: " .. Dialect.mysql:quoteString([[it's \ fine]]))
 print("postgres string: " .. Dialect.postgres:quoteString([[it's \ fine]]))
 local longName = string.rep("n", 64)
 print("postgres, 64-byte name: " .. Dialect.postgres:nameProblem(longName))
-if pcall(Dialect.postgres.quoteString, Dialect.postgres, "a\0b") then
+local quoted, err = pcall(Dialect.postgres.quoteString, Dialect.postgres, "a\0b")
+if quoted then
   print("postgres, NUL in a string: quoted")
 else
-  print("postgres, NUL in a string: refused, " .. Dialect.postgres:stringProblem("a\0b"))
+  print("postgres, NUL in a string: refused, " .. err.problem)
 end
-if pcall(Identifier.named, longName) then
+local named, problem = pcall(Identifier.named, longName)
+if named then
   print("Identifier, 64 bytes: named")
 else
-  print("Identifier, 64 bytes: refused, " .. identifierProblem(longName))
+  print("Identifier, 64 bytes: refused, " .. problem.problem)
 end
 -- end snippet
 

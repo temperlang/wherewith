@@ -4,7 +4,6 @@
 // print the same text. See demos/README.md for how to run them.
 
 // snippet: setup
-import static wherewith.WherewithGlobal.identifierProblem;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -14,6 +13,7 @@ import wherewith.PlaceholderStyle;
 import wherewith.Query;
 import wherewith.QueryBuilder;
 import wherewith.RenderedQuery;
+import wherewith.SqlProblem;
 import wherewith.SqlValue;
 
 public class Tour {
@@ -100,7 +100,7 @@ public class Tour {
         b.appendInt(9);
         b.appendSafe(") ORDER BY name NULLS LAST LIMIT ");
         b.appendInt(10);
-        Query q = b.build(); // throws RuntimeException if the query is refused
+        Query q = b.build(); // throws SqlProblem if the query is refused
 
         // Rendered for Dialect.common, it's the canonical form, for logs.
         System.out.println("common: " + q.render(Dialect.common, PlaceholderStyle.question).getSql());
@@ -292,8 +292,8 @@ public class Tour {
 
         // snippet: quoting
         // For tools that write SQL text themselves, such as DDL defaults.
-        // Each throws RuntimeException rather than change what it can't
-        // write, and a ...Problem method says why.
+        // Each throws a SqlProblem, which says why, rather than change what
+        // it can't write; a ...Problem method says why without throwing.
         System.out.println("mysql name: " + Dialect.mysql.quoteName("my `table`"));
         System.out.println("mysql string: " + Dialect.mysql.quoteString("it's \\ fine"));
         System.out.println("postgres string: " + Dialect.postgres.quoteString("it's \\ fine"));
@@ -302,14 +302,14 @@ public class Tour {
         try {
             Dialect.postgres.quoteString("a\0b");
             System.out.println("postgres, NUL in a string: quoted");
-        } catch (RuntimeException e) {
-            System.out.println("postgres, NUL in a string: refused, " + Dialect.postgres.stringProblem("a\0b"));
+        } catch (SqlProblem e) {
+            System.out.println("postgres, NUL in a string: refused, " + e.getProblem());
         }
         try {
             Identifier.named(longName);
             System.out.println("Identifier, 64 bytes: named");
-        } catch (RuntimeException e) {
-            System.out.println("Identifier, 64 bytes: refused, " + identifierProblem(longName));
+        } catch (SqlProblem e) {
+            System.out.println("Identifier, 64 bytes: refused, " + e.getProblem());
         }
         // end snippet
 

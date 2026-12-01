@@ -290,8 +290,8 @@ what every language prints. The site shows the lines between each
 
       // snippet: quoting
       // For tools that write SQL text themselves, such as DDL defaults.
-      // Each bubbles rather than change what it can't write, and a
-      // ...Problem method says why.
+      // Each throws a SqlProblem, which says why, rather than change what
+      // it can't write; a ...Problem method says why without throwing.
       say("mysql name: ${Dialect.mysql.quoteName("my `table`") orelse panic()}");
       say("mysql string: ${Dialect.mysql.quoteString("it's \\ fine") orelse panic()}");
       say("postgres string: ${Dialect.postgres.quoteString("it's \\ fine") orelse panic()}");
@@ -302,11 +302,11 @@ what every language prints. The site shows the lines between each
       let withNul = "a${String.fromCodePoint(0) orelse panic()}b";
       say("postgres, NUL in a string: ${
         do { Dialect.postgres.quoteString(withNul); "quoted" }
-        orelse "refused, ${Dialect.postgres.stringProblem(withNul) ?? ""}"
+        catch (e) { "refused, ${e.problem}" }
       }");
       say("Identifier, 64 bytes: ${
         do { Identifier.named(long); "named" }
-        orelse "refused, ${identifierProblem(long) ?? ""}"
+        catch (e) { "refused, ${e.problem}" }
       }");
       // end snippet
 

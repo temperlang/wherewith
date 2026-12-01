@@ -24,13 +24,13 @@ int main() {
   b->appendInt(20);
   b->appendSafe(" OFFSET ");
   b->appendInt(40);
-  auto q = b->build();
+  auto q = b->build().value();
 
   // Rendered for each database, with the placeholders its driver takes.
-  std::cout << "sqlite: " << q->render(Dialect::sqlite(), PlaceholderStyle::question())->sql << "\n";
-  std::cout << "postgres: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered())->sql << "\n";
-  std::cout << "mysql: " << q->render(Dialect::mysql(), PlaceholderStyle::percentS())->sql << "\n";
-  auto r = q->render(Dialect::duckdb(), PlaceholderStyle::dollarNumbered());
+  std::cout << "sqlite: " << q->render(Dialect::sqlite(), PlaceholderStyle::question()).value()->sql << "\n";
+  std::cout << "postgres: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql << "\n";
+  std::cout << "mysql: " << q->render(Dialect::mysql(), PlaceholderStyle::percentS()).value()->sql << "\n";
+  auto r = q->render(Dialect::duckdb(), PlaceholderStyle::dollarNumbered()).value();
   std::cout << "duckdb: " << r->sql << "\n";
   // The values travel apart from the SQL, for the driver to bind.
   std::cout << "params: " << r->params->size() << "\n";
@@ -38,7 +38,7 @@ int main() {
   // What databases would read differently is refused, with its place.
   auto bad = QueryBuilder::make(Dialect::common());
   bad->appendSafe("SELECT title, dueDate FROM tasks");
-  // And bad->build() throws temper::core::TemperBubble.
+  // And bad->build() gives an Expected holding a SqlProblem with it.
   std::cout << "refused: " << bad->get_templateProblem().value << "\n";
 }
 // end snippet

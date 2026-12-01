@@ -66,12 +66,8 @@ canonically, or with every operand's parentheses for `explicit`.
       let found = lexer.scan(text) ?? lexer.endProblem();
       if (found != null) { return found; }
       let parser = new CommonParser(lexer);
-      let tree: CommonStatement? = parser.parseStatement() orelse null;
-      if (tree != null) {
-        new CommonPrinter(lexer, explicit).printStatement(tree).runs[0]
-      } else {
-        parser.problem ?? "fails"
-      }
+      let tree = parser.parseStatement() catch (e) { return e.problem; };
+      new CommonPrinter(lexer, explicit).printStatement(tree).runs[0]
     }
 
 `mismatches` checks each text's problem, at a column of its one line,
