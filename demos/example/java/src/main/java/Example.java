@@ -15,7 +15,7 @@ public class Example {
         String word = "Launch";
 
         // One query, in the common dialect, checked for every database.
-        QueryBuilder b = new QueryBuilder(Dialect.common);
+        QueryBuilder b = new QueryBuilder(Dialect.getCommon());
         b.appendSafe("SELECT title, \"dueDate\" FROM tasks WHERE title LIKE ");
         b.appendString(word);
         b.appendSafe(" || '%' ESCAPE '!' ORDER BY \"dueDate\" NULLS LAST LIMIT ");
@@ -25,16 +25,16 @@ public class Example {
         Query q = b.build();
 
         // Rendered for each database, with the placeholders its driver takes.
-        System.out.println("sqlite: " + q.render(Dialect.sqlite, PlaceholderStyle.question).getSql());
-        System.out.println("postgres: " + q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered).getSql());
-        System.out.println("mysql: " + q.render(Dialect.mysql, PlaceholderStyle.percentS).getSql());
-        RenderedQuery r = q.render(Dialect.duckdb, PlaceholderStyle.dollarNumbered);
+        System.out.println("sqlite: " + q.render(Dialect.getSqlite(), PlaceholderStyle.getQuestion()).getSql());
+        System.out.println("postgres: " + q.render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql());
+        System.out.println("mysql: " + q.render(Dialect.getMysql(), PlaceholderStyle.getPercentS()).getSql());
+        RenderedQuery r = q.render(Dialect.getDuckdb(), PlaceholderStyle.getDollarNumbered());
         System.out.println("duckdb: " + r.getSql());
         // The values travel apart from the SQL, for the driver to bind.
         System.out.println("params: " + r.getParams().size());
 
         // What databases would read differently is refused, with its place.
-        QueryBuilder bad = new QueryBuilder(Dialect.common);
+        QueryBuilder bad = new QueryBuilder(Dialect.getCommon());
         bad.appendSafe("SELECT title, dueDate FROM tasks");
         System.out.println("refused: " + bad.getTemplateProblem()); // and bad.build() throws
     }

@@ -21,10 +21,10 @@ public class Tour {
     record Database(String name, Dialect dialect, PlaceholderStyle style) {}
 
     static final List<Database> DATABASES = List.of(
-        new Database("sqlite", Dialect.sqlite, PlaceholderStyle.question),
-        new Database("postgres", Dialect.postgres, PlaceholderStyle.dollarNumbered),
-        new Database("mysql", Dialect.mysql, PlaceholderStyle.percentS),
-        new Database("duckdb", Dialect.duckdb, PlaceholderStyle.dollarNumbered));
+        new Database("sqlite", Dialect.getSqlite(), PlaceholderStyle.getQuestion()),
+        new Database("postgres", Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()),
+        new Database("mysql", Dialect.getMysql(), PlaceholderStyle.getPercentS()),
+        new Database("duckdb", Dialect.getDuckdb(), PlaceholderStyle.getDollarNumbered()));
 
     static void forEachDatabase(Query q) {
         for (Database db : DATABASES) {
@@ -37,11 +37,11 @@ public class Tour {
         return values.stream().map(SqlValue::toString).collect(Collectors.joining(", "));
     }
 
-    // A common query is a QueryBuilder for Dialect.common: SQL text with
+    // A common query is a QueryBuilder for Dialect.getCommon(): SQL text with
     // appendSafe, and values, names, and other queries in holes between. In
     // Temper, sql"…" builds the same.
     static QueryBuilder common(String text) {
-        QueryBuilder b = new QueryBuilder(Dialect.common);
+        QueryBuilder b = new QueryBuilder(Dialect.getCommon());
         b.appendSafe(text);
         return b;
     }
@@ -83,7 +83,7 @@ public class Tour {
         b.appendInt(20);
         b.appendSafe(" OFFSET ");
         b.appendInt(page * 20);
-        return b.build().render(Dialect.postgres, PlaceholderStyle.dollarNumbered).getSql();
+        return b.build().render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql();
     }
     // end snippet
 
@@ -93,7 +93,7 @@ public class Tour {
         section("1. Write it once");
 
         // snippet: write-once
-        QueryBuilder b = new QueryBuilder(Dialect.common);
+        QueryBuilder b = new QueryBuilder(Dialect.getCommon());
         b.appendSafe("SELECT name, coalesce(nick, name) AS shown FROM users WHERE id IN (");
         b.appendInt(7);
         b.appendSafe(", ");
@@ -102,8 +102,8 @@ public class Tour {
         b.appendInt(10);
         Query q = b.build(); // throws RuntimeException if the query is refused
 
-        // Rendered for Dialect.common, it's the canonical form, for logs.
-        System.out.println("common: " + q.render(Dialect.common, PlaceholderStyle.question).getSql());
+        // Rendered for Dialect.getCommon(), it's the canonical form, for logs.
+        System.out.println("common: " + q.render(Dialect.getCommon(), PlaceholderStyle.getQuestion()).getSql());
         // PostgreSQL already sorts nulls last going up, so it needs no NULLS
         // LAST, and MySQL has no NULLS, so it sorts by name IS NULL first.
         forEachDatabase(q);
@@ -121,7 +121,7 @@ public class Tour {
         // A hole sends the value apart from the SQL, for the driver to bind.
         b = common("SELECT id FROM students WHERE name = ");
         b.appendString(name);
-        RenderedQuery r = b.build().render(Dialect.sqlite, PlaceholderStyle.question);
+        RenderedQuery r = b.build().render(Dialect.getSqlite(), PlaceholderStyle.getQuestion());
         System.out.println("wherewith: " + r.getSql());
         System.out.println("params: " + shown(r.getParams()));
 
@@ -130,8 +130,8 @@ public class Tour {
         b = common("SELECT * FROM ");
         b.appendIdentifier(Identifier.named("students\"; DROP TABLE x; --"));
         q = b.build();
-        System.out.println("a hostile name: " + q.render(Dialect.sqlite, PlaceholderStyle.question).getSql());
-        System.out.println("in MySQL: " + q.render(Dialect.mysql, PlaceholderStyle.percentS).getSql());
+        System.out.println("a hostile name: " + q.render(Dialect.getSqlite(), PlaceholderStyle.getQuestion()).getSql());
+        System.out.println("in MySQL: " + q.render(Dialect.getMysql(), PlaceholderStyle.getPercentS()).getSql());
 
         // A hole inside quotes is refused: it would be text, not a value.
         b = common("SELECT id FROM students WHERE name = '");
@@ -206,8 +206,8 @@ public class Tour {
         b.appendString("yes");
         q = b.build();
         // The inner query's parameters are numbered with the outer query's.
-        System.out.println("postgres: " + q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered).getSql());
-        System.out.println("mysql: " + q.render(Dialect.mysql, PlaceholderStyle.percentS).getSql());
+        System.out.println("postgres: " + q.render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql());
+        System.out.println("mysql: " + q.render(Dialect.getMysql(), PlaceholderStyle.getPercentS()).getSql());
         // And it's checked again as part of the whole, with problems at its
         // hole.
         QueryBuilder inner = common("SELECT user_id FROM orders LIMIT ");
@@ -229,12 +229,12 @@ public class Tour {
         // A query for fewer databases relaxes the checks for the others:
         // MySQL reads \ in a string as an escape, so it's refused only while
         // MySQL is a target. The query renders only for its targets.
-        b = new QueryBuilder(Dialect.common);
-        b.setTargets(List.of(Dialect.postgres, Dialect.sqlite));
+        b = new QueryBuilder(Dialect.getCommon());
+        b.setTargets(List.of(Dialect.getPostgres(), Dialect.getSqlite()));
         b.appendSafe("SELECT 'C:\\temp' AS p");
         q = b.build();
-        System.out.println("for postgres and sqlite: " + q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered).getSql());
-        System.out.println("for mysql: " + q.renderProblem(Dialect.mysql, PlaceholderStyle.percentS));
+        System.out.println("for postgres and sqlite: " + q.render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql());
+        System.out.println("for mysql: " + q.renderProblem(Dialect.getMysql(), PlaceholderStyle.getPercentS()));
         // end snippet
 
         section("7. Placeholders for each driver");
@@ -247,19 +247,19 @@ public class Tour {
         b.appendInt(1);
         q = b.build();
         List<PlaceholderStyle> styles = List.of(
-            PlaceholderStyle.question,
-            PlaceholderStyle.dollarNumbered,
-            PlaceholderStyle.percentS,
-            PlaceholderStyle.atNamed,
-            PlaceholderStyle.colonNamed);
+            PlaceholderStyle.getQuestion(),
+            PlaceholderStyle.getDollarNumbered(),
+            PlaceholderStyle.getPercentS(),
+            PlaceholderStyle.getAtNamed(),
+            PlaceholderStyle.getColonNamed());
         for (PlaceholderStyle style : styles) {
-            System.out.println(style + ": " + q.render(Dialect.sqlite, style).getSql());
+            System.out.println(style + ": " + q.render(Dialect.getSqlite(), style).getSql());
         }
         // A named style refuses text holding its marker, which a driver
         // could misread as a name.
         b = common("SELECT 'a:b' AS s FROM users WHERE id = ");
         b.appendInt(1);
-        System.out.println("colonNamed with 'a:b': " + b.build().renderProblem(Dialect.sqlite, PlaceholderStyle.colonNamed));
+        System.out.println("colonNamed with 'a:b': " + b.build().renderProblem(Dialect.getSqlite(), PlaceholderStyle.getColonNamed()));
         // end snippet
 
         section("8. Each database's own SQL");
@@ -267,22 +267,22 @@ public class Tour {
         // snippet: own-sql
         // For SQL the common dialect doesn't cover yet, a database's own
         // template, checked with its rules. In Temper, postgres"…" builds it.
-        b = new QueryBuilder(Dialect.postgres);
+        b = new QueryBuilder(Dialect.getPostgres());
         b.appendSafe("INSERT INTO tags (name) VALUES (");
         b.appendString("sql");
         b.appendSafe(") ON CONFLICT (name) DO NOTHING RETURNING id");
         q = b.build();
-        System.out.println("upsert: " + q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered).getSql());
+        System.out.println("upsert: " + q.render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql());
         // It renders only for its own database.
-        System.out.println("for mysql: " + q.renderProblem(Dialect.mysql, PlaceholderStyle.percentS));
+        System.out.println("for mysql: " + q.renderProblem(Dialect.getMysql(), PlaceholderStyle.getPercentS()));
         // A common query nests in it, rendered for that database.
-        b = new QueryBuilder(Dialect.postgres);
+        b = new QueryBuilder(Dialect.getPostgres());
         b.appendSafe("SELECT jsonb_agg(x) FROM (");
         b.appendQuery(big.build());
         b.appendSafe(") AS s(x)");
-        System.out.println("nested: " + b.build().render(Dialect.postgres, PlaceholderStyle.dollarNumbered).getSql());
+        System.out.println("nested: " + b.build().render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql());
         // # starts a comment in MySQL only, so a value after it would vanish.
-        b = new QueryBuilder(Dialect.mysql);
+        b = new QueryBuilder(Dialect.getMysql());
         b.appendSafe("SELECT * FROM t WHERE a = 1 # ");
         b.appendString("x");
         System.out.println("mysql, after #: " + b.getTemplateProblem());
@@ -294,16 +294,16 @@ public class Tour {
         // For tools that write SQL text themselves, such as DDL defaults.
         // Each throws RuntimeException rather than change what it can't
         // write, and a ...Problem method says why.
-        System.out.println("mysql name: " + Dialect.mysql.quoteName("my `table`"));
-        System.out.println("mysql string: " + Dialect.mysql.quoteString("it's \\ fine"));
-        System.out.println("postgres string: " + Dialect.postgres.quoteString("it's \\ fine"));
+        System.out.println("mysql name: " + Dialect.getMysql().quoteName("my `table`"));
+        System.out.println("mysql string: " + Dialect.getMysql().quoteString("it's \\ fine"));
+        System.out.println("postgres string: " + Dialect.getPostgres().quoteString("it's \\ fine"));
         String longName = "n".repeat(64);
-        System.out.println("postgres, 64-byte name: " + Dialect.postgres.nameProblem(longName));
+        System.out.println("postgres, 64-byte name: " + Dialect.getPostgres().nameProblem(longName));
         try {
-            Dialect.postgres.quoteString("a\0b");
+            Dialect.getPostgres().quoteString("a\0b");
             System.out.println("postgres, NUL in a string: quoted");
         } catch (RuntimeException e) {
-            System.out.println("postgres, NUL in a string: refused, " + Dialect.postgres.stringProblem("a\0b"));
+            System.out.println("postgres, NUL in a string: refused, " + Dialect.getPostgres().stringProblem("a\0b"));
         }
         try {
             Identifier.named(longName);
