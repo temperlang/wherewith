@@ -401,7 +401,7 @@ check.
       b.appendSafe(" ORDER BY name");
       assert(qmarks(b.build() ?? panic()) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?) ORDER BY \"name\"");
       assert(qmarks(q) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?)");
-      test.assertPanics { ignore(Query.checked(new CommonCheck(q.parts, q.targets, null, "no"))); }
+      test.assertPanics { _ = Query.checked(new CommonCheck(q.parts, q.targets, null, "no")); }
 
       // A null value at = is a check, so it shows before build too.
       let nulled = new QueryBuilder(Dialect.common);

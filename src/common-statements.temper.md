@@ -1910,7 +1910,7 @@ it can't be known, for a subquery whose first item is a `*`.
       public postgresName(e: CommonExpr): String {
         if (e is ValueExpr) { return postgresTypeNames[valueCast(e.hole)]; }
         figured = "?column?";
-        ignore(figure(e)); // Only its name, in `figured`, matters here.
+        _ = figure(e); // Only its name, in `figured`, matters here.
         figured
       }
 
@@ -2446,7 +2446,7 @@ with the problem, if any, that kept it from being written.
         if (problem == null) { problem = found; }
       }
       // A line break only ends the comment, so it can't find a problem.
-      if (lexer.inLineComment) { ignore(lexer.scan("\n")); }
+      if (lexer.inLineComment) { _ = lexer.scan("\n"); }
       if (problem == null) { problem = lexer.endProblem(); }
       var tree: CommonStatement? = null;
       if (problem == null) {
