@@ -16,11 +16,11 @@ fn databases() -> Vec<(&'static str, Dialect, PlaceholderStyle)> {
     ]
 }
 
-fn for_each_database(q: &Query) -> temper_core::Result<()> {
+fn for_each_database(q: &Query) -> Option<()> {
     for (name, dialect, style) in databases() {
         println!("{name}: {}", q.render(dialect, style)?.sql());
     }
-    Ok(())
+    Some(())
 }
 
 // Values as SQL would write them, joined.
@@ -48,7 +48,13 @@ fn section(title: &str) {
     println!("## {title}");
 }
 
-fn main() -> temper_core::Result<()> {
+// Every query and name here is one Wherewith accepts, so None, from a `?`
+// below, would be a mistake in the tour.
+fn main() {
+    tour().expect("the tour's queries and names are all accepted");
+}
+
+fn tour() -> Option<()> {
     println!("# Wherewith tour");
 
     section("1. Write it once");
@@ -61,7 +67,7 @@ fn main() -> temper_core::Result<()> {
     b.append_int(9);
     b.append_safe(") ORDER BY name NULLS LAST LIMIT ");
     b.append_int(10);
-    let q = b.build()?; // an Err if the query is refused
+    let q = b.build()?; // None if the query is refused
 
     // Rendered for Dialect::common(), it's the canonical form, for logs.
     println!("common: {}", q.render(Dialect::common(), PlaceholderStyle::question())?.sql());
@@ -196,7 +202,7 @@ fn main() -> temper_core::Result<()> {
         sort: Identifier,
         descending: bool,
         page: i32,
-    ) -> temper_core::Result<String> {
+    ) -> Option<String> {
         let b = common("SELECT id, title FROM orders");
         let mut joiner = " WHERE ";
         if let Some(word) = word {
@@ -215,7 +221,7 @@ fn main() -> temper_core::Result<()> {
         b.append_int(20);
         b.append_safe(" OFFSET ");
         b.append_int(page * 20);
-        Ok(b.build()?.render(Dialect::postgres(), PlaceholderStyle::dollar_numbered())?.sql().to_string())
+        Some(b.build()?.render(Dialect::postgres(), PlaceholderStyle::dollar_numbered())?.sql().to_string())
     }
 
     let created = Identifier::named("created")?;
@@ -291,7 +297,7 @@ fn main() -> temper_core::Result<()> {
 
     // snippet: quoting
     // For tools that write SQL text themselves, such as DDL defaults. Each
-    // gives an Err rather than change what it can't write, and a _problem
+    // gives None rather than change what it can't write, and a _problem
     // method says why.
     println!("mysql name: {}", Dialect::mysql().quote_name("my `table`")?);
     println!("mysql string: {}", Dialect::mysql().quote_string(r"it's \ fine")?);
@@ -299,17 +305,17 @@ fn main() -> temper_core::Result<()> {
     let long_name = "n".repeat(64);
     println!("postgres, 64-byte name: {}", problem(Dialect::postgres().name_problem(long_name.as_str())));
     match Dialect::postgres().quote_string("a\0b") {
-        Ok(_) => println!("postgres, NUL in a string: quoted"),
-        Err(_) => println!("postgres, NUL in a string: refused, {}", problem(Dialect::postgres().string_problem("a\0b"))),
+        Some(_) => println!("postgres, NUL in a string: quoted"),
+        None => println!("postgres, NUL in a string: refused, {}", problem(Dialect::postgres().string_problem("a\0b"))),
     }
     match Identifier::named(long_name.as_str()) {
-        Ok(_) => println!("Identifier, 64 bytes: named"),
-        Err(_) => println!("Identifier, 64 bytes: refused, {}", problem(identifier_problem(long_name.as_str()))),
+        Some(_) => println!("Identifier, 64 bytes: named"),
+        None => println!("Identifier, 64 bytes: refused, {}", problem(identifier_problem(long_name.as_str()))),
     }
     // end snippet
 
     // The tour stops at what the driver gets. The repo's tests/engines run
     // these kinds of queries through SQLite, DuckDB, PostgreSQL, and
     // MariaDB.
-    Ok(())
+    Some(())
 }

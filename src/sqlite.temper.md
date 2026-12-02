@@ -16,7 +16,7 @@ with SQLite's lexing rules:
 ```temper inert
 let name = "Robert'); DROP TABLE students; --";
 let q = sqlite"SELECT id FROM students WHERE name = ${name} AND age > ${7}";
-let r = q.render(Dialect.sqlite, PlaceholderStyle.question) orelse panic();
+let r = q.render(Dialect.sqlite, PlaceholderStyle.question) ?? panic();
 r.sql; // SELECT id FROM students WHERE name = ? AND age > ?
 ```
 

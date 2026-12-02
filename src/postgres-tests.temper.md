@@ -1,7 +1,7 @@
 # PostgreSQL Tests
 
     test("postgres queries") {
-      let col = Identifier.named("name") orelse panic();
+      let col = Identifier.named("name") ?? panic();
       let q = postgres"SELECT ${col}::text FROM t WHERE a @> ${"{1}"} AND b = ${true}";
       assert(render(q, Dialect.postgres, PlaceholderStyle.dollarNumbered) ==
         "SELECT \"name\" ::text FROM t WHERE a @> $1 AND b = $2");

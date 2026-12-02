@@ -22,10 +22,10 @@ let q = sql"SELECT name, coalesce(nick, name) AS shown FROM users
   WHERE id IN (${a}, ${b}) ORDER BY name NULLS LAST LIMIT ${10}";
 
 // Rendered for each, with the placeholders its driver takes.
-q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
+q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered)?.sql;
 // SELECT "name", COALESCE("nick", "name") AS "shown" FROM "users"
 //   WHERE "id" IN ($1, $2) ORDER BY "name" LIMIT $3
-q.render(Dialect.mysql, PlaceholderStyle.question) orelse panic();
+q.render(Dialect.mysql, PlaceholderStyle.question)?.sql;
 // SELECT `name`, COALESCE(`nick`, `name`) AS `shown` FROM `users`
 //   WHERE `id` IN (?, ?) ORDER BY `name` IS NULL, `name` LIMIT ?
 
@@ -36,7 +36,7 @@ sql"SELECT a / 2 FROM t"; // panics: / without a float operand
 // what the common dialect doesn't cover.
 let name = "Robert'); DROP TABLE students; --";
 let p = postgres"SELECT id FROM students WHERE name = ${name}";
-p.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
+p.render(Dialect.postgres, PlaceholderStyle.dollarNumbered)?.sql;
 // SELECT id FROM students WHERE name = $1
 mysql"SELECT * FROM t WHERE a = '${name}'"; // panics: a value inside quotes
 

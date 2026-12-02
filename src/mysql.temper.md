@@ -32,7 +32,7 @@ with MySQL's lexing rules, the same for MariaDB:
 
 ```temper inert
 let q = mysql"SELECT id FROM t WHERE a = ${1}";
-let r = q.render(Dialect.mysql, PlaceholderStyle.question) orelse panic();
+let r = q.render(Dialect.mysql, PlaceholderStyle.question) ?? panic();
 r.sql; // SELECT id FROM t WHERE a = ?
 ```
 

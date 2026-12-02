@@ -14,7 +14,7 @@ Values become parameters, never SQL text.
 Identifiers go in quoted, as SQL text.
 
     test("identifiers go in quoted") {
-      let col = Identifier.named("weird \"col\"") orelse panic();
+      let col = Identifier.named("weird \"col\"") ?? panic();
       let q = sqlite"SELECT ${col} FROM t WHERE ${col} = ${"x"}";
       assert(qmarks(q) == "SELECT \"weird \"\"col\"\"\" FROM t WHERE \"weird \"\"col\"\"\" = ?");
       assert(q.params.length == 1);

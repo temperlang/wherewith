@@ -15,14 +15,14 @@ and random statements rendered for every database.
       let b = new QueryBuilder(Dialect.common);
       b.targets = targets;
       b.appendSafe(text);
-      b.build() orelse null
+      b.build()
     }
 
     let checkedQuery(targets: List<Dialect>, text: String): Query {
       let b = new QueryBuilder(Dialect.common);
       b.targets = targets;
       b.appendSafe(text);
-      b.build() orelse panic()
+      b.build() ?? panic()
     }
 
 `textPart` and `intPart` make parts, typed as parts for list literals.
@@ -304,13 +304,13 @@ after `INSERT`.
       assert(render(v, Dialect.postgres, PlaceholderStyle.dollarNumbered) ==
         "SELECT CAST($1 AS BIGINT) AS \"\${…}\", \"a\" FROM \"t\" ORDER BY \"int8\" DESC NULLS LAST, \"float8\" DESC NULLS LAST");
       // A name hole is its name.
-      let col = Identifier.named("id") orelse panic();
+      let col = Identifier.named("id") ?? panic();
       let h = sql"SELECT ${col}, CAST(${col} AS TEXT) FROM t ORDER BY ${col} DESC";
       assert(render(h, Dialect.postgres, PlaceholderStyle.dollarNumbered) ==
         "SELECT \"id\", CAST(\"id\" AS TEXT) AS \"cast(id as text)\" FROM \"t\" ORDER BY \"id\" DESC NULLS LAST");
       // Names keep their case, quoted, and strings theirs; a name hole
       // is its name, and a value is `${…}`.
-      let mixed = Identifier.named("Mixed") orelse panic();
+      let mixed = Identifier.named("Mixed") ?? panic();
       let m = sql"SELECT upper(${mixed}) || 'Ab' || ${"x"}, ${col} + 1 FROM t";
       assert(render(m, Dialect.sqlite, PlaceholderStyle.question) ==
         "SELECT UPPER(\"Mixed\") || 'Ab' || ? AS \"upper(\"\"Mixed\"\") || 'Ab' || \${…}\", \"id\" + 1 AS \"id + 1\" FROM \"t\"");
@@ -345,7 +345,7 @@ results or `COALESCE` arguments that are all values, strings, or
       assert(render(joined, Dialect.mysql, PlaceholderStyle.percentS) ==
         "SELECT CONCAT(`a`, %s) AS `s`, CONCAT(%s, %s) AS `u` FROM `t` WHERE `b` = %s");
       let sorted = sql"SELECT a + ${1} AS n FROM t ORDER BY n NULLS LAST LIMIT ${2} OFFSET ${3}";
-      let r = sorted.render(Dialect.mysql, PlaceholderStyle.question) orelse panic();
+      let r = sorted.render(Dialect.mysql, PlaceholderStyle.question) ?? panic();
       assert(r.sql == "SELECT `a` + ? AS `n` FROM `t` ORDER BY (`a` + ?) IS NULL, `n` LIMIT ? OFFSET ?");
       assert(r.params.length == 4 && paramText(r.params[1]) == "int:1" && paramText(r.params[3]) == "int:3");
       assert(sorted.params.length == 3);
@@ -359,7 +359,7 @@ results or `COALESCE` arguments that are all values, strings, or
       let zero = -0.0;
       let zeros = sql"SELECT a FROM t WHERE b = ${zero} OR c = ${-1.5}";
       for (let d of databases()) {
-        let z = zeros.render(d, PlaceholderStyle.question) orelse panic();
+        let z = zeros.render(d, PlaceholderStyle.question) ?? panic();
         assert(paramText(z.params[0]) == "float:0.0" && paramText(z.params[1]) == "float:-1.5") { d.name }
       }
       // Names from holes are quoted the database's way.
@@ -464,7 +464,7 @@ anything else stays, and so does the canonical form.
         "SELECT CAST($1 AS BIGINT) AS \"p\", CAST($2 AS BIGINT) AS \"q\", CAST($3 AS DOUBLE PRECISION) AS \"r\", CAST($4 AS DOUBLE PRECISION) AS \"s\", \"a\" + CAST($5 AS BIGINT) AS \"u\" FROM \"t\" WHERE \"b\" = CAST($6 AS BIGINT)");
       assert(render(v, Dialect.mysql, PlaceholderStyle.percentS) ==
         "SELECT %s AS `p`, %s AS `q`, %s AS `r`, %s AS `s`, `a` + %s AS `u` FROM `t` WHERE `b` = %s");
-      let r = v.render(Dialect.sqlite, PlaceholderStyle.question) orelse panic();
+      let r = v.render(Dialect.sqlite, PlaceholderStyle.question) ?? panic();
       let texts = new ListBuilder<String>();
       for (let p of r.params) { texts.add(paramText(p)); }
       assert(texts.join(" ", fn (s: String): String { s }) == "int:1 int:3 float:-1.5 float:0.0 int:-3 int:-2") {
@@ -472,7 +472,7 @@ anything else stays, and so does the canonical form.
       }
       // The query keeps its own values, and the canonical form its own.
       assert(v.params.length == 8);
-      let c = v.render(Dialect.common, PlaceholderStyle.question) orelse panic();
+      let c = v.render(Dialect.common, PlaceholderStyle.question) ?? panic();
       assert(c.params.length == 8);
       // PostgreSQL names a folded value after its type, as a value,
       // where rendering doesn't name it: here, after INSERT.
@@ -615,7 +615,7 @@ both MySQL profiles.
           // Unaliased items are named after their text, which can be
           // too long, as the checks would have said.
           let problem = q.renderProblem(d, PlaceholderStyle.question);
-          let long = problem != null && hasAt(problem ?? "", String.begin, "name longer than");
+          let long = problem != null && hasAt(problem, String.begin, "name longer than");
           assert(problem == null || long) { "${text} for ${d.name}: ${problem ?? ""}" }
         }
         assert(render(q, Dialect.mysql, PlaceholderStyle.question) ==

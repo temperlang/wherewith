@@ -17,7 +17,7 @@ PostgreSQL can't take NUL in a string.
     }
 
     test("duckdb queries") {
-      let col = Identifier.named("name") orelse panic();
+      let col = Identifier.named("name") ?? panic();
       let q = duckdb"SELECT ${col}, tags[1:${2}], {'a': ${3}} FROM t WHERE x = ${"it's"}";
       assert(render(q, Dialect.duckdb, PlaceholderStyle.dollarNumbered) ==
         "SELECT \"name\", tags[1: $1], {'a': $2 } FROM t WHERE x = $3");

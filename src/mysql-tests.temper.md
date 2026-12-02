@@ -57,7 +57,7 @@ file names.
 ## Queries
 
     test("mysql queries") {
-      let col = Identifier.named("name") orelse panic();
+      let col = Identifier.named("name") ?? panic();
       let q = mysql"SELECT ${col} FROM t WHERE a = ${1.5} AND b IS ${null} # done";
       assert(render(q, Dialect.mysql, PlaceholderStyle.question) ==
         "SELECT `name` FROM t WHERE a = ? AND b IS ? # done\n");

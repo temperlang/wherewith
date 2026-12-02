@@ -23,7 +23,7 @@ void ForEachDatabase(Query q)
 {
     foreach (var db in databases)
     {
-        Console.WriteLine($"{db.Name}: {q.Render(db.Dialect, db.Style).Sql}");
+        Console.WriteLine($"{db.Name}: {q.Render(db.Dialect, db.Style)!.Sql}");
     }
 }
 
@@ -59,10 +59,10 @@ b.AppendSafe(", ");
 b.AppendInt(9);
 b.AppendSafe(") ORDER BY name NULLS LAST LIMIT ");
 b.AppendInt(10);
-var q = b.Build(); // throws an Exception if the query is refused
+var q = b.Build()!; // null if the query is refused
 
 // Rendered for Dialect.Common, it's the canonical form, for logs.
-Console.WriteLine("common: " + q.Render(Dialect.Common, PlaceholderStyle.Question).Sql);
+Console.WriteLine("common: " + q.Render(Dialect.Common, PlaceholderStyle.Question)!.Sql);
 // PostgreSQL already sorts nulls last going up, so it needs no NULLS LAST,
 // and MySQL has no NULLS, so it sorts by name IS NULL first.
 ForEachDatabase(q);
@@ -80,17 +80,17 @@ Console.WriteLine("by hand: SELECT id FROM students WHERE name = '" + name + "'"
 // A hole sends the value apart from the SQL, for the driver to bind.
 b = Common("SELECT id FROM students WHERE name = ");
 b.AppendString(name);
-var r = b.Build().Render(Dialect.Sqlite, PlaceholderStyle.Question);
+var r = b.Build()!.Render(Dialect.Sqlite, PlaceholderStyle.Question)!;
 Console.WriteLine("wherewith: " + r.Sql);
 Console.WriteLine("params: " + Shown(r.Params));
 
 // A name from outside is an Identifier, quoted for each database, never
 // a value or SQL.
 b = Common("SELECT * FROM ");
-b.AppendIdentifier(Identifier.Named(@"students""; DROP TABLE x; --"));
-q = b.Build();
-Console.WriteLine("a hostile name: " + q.Render(Dialect.Sqlite, PlaceholderStyle.Question).Sql);
-Console.WriteLine("in MySQL: " + q.Render(Dialect.Mysql, PlaceholderStyle.PercentS).Sql);
+b.AppendIdentifier(Identifier.Named(@"students""; DROP TABLE x; --")!);
+q = b.Build()!;
+Console.WriteLine("a hostile name: " + q.Render(Dialect.Sqlite, PlaceholderStyle.Question)!.Sql);
+Console.WriteLine("in MySQL: " + q.Render(Dialect.Mysql, PlaceholderStyle.PercentS)!.Sql);
 
 // A hole inside quotes is refused: it would be text, not a value.
 b = Common("SELECT id FROM students WHERE name = '");
@@ -139,23 +139,23 @@ Section("4. What differs, handled");
 // MySQL's || means OR, so it's CONCAT there.
 var text = "SELECT id || ':' || name AS tag FROM people";
 Console.WriteLine(text);
-ForEachDatabase(Common(text).Build());
+ForEachDatabase(Common(text).Build()!);
 // Each database names its types differently, and MySQL's LENGTH counts
 // bytes, not characters.
 text = "SELECT CAST(score AS INTEGER) AS s, CAST(id AS TEXT) AS t, LENGTH(name) AS n FROM people";
 Console.WriteLine(text);
-ForEachDatabase(Common(text).Build());
+ForEachDatabase(Common(text).Build()!);
 // Where nulls sort differs, and so does OFFSET without LIMIT.
 b = Common("SELECT name FROM people ORDER BY nick DESC OFFSET ");
 b.AppendInt(20);
 Console.WriteLine("SELECT name FROM people ORDER BY nick DESC OFFSET ${20}");
-ForEachDatabase(b.Build());
+ForEachDatabase(b.Build()!);
 // PostgreSQL can't guess a lone parameter's type, so it gets a cast.
 b = Common("SELECT ");
 b.AppendString("hi");
 b.AppendSafe(" AS greeting");
 Console.WriteLine(@"SELECT ${""hi""} AS greeting");
-ForEachDatabase(b.Build());
+ForEachDatabase(b.Build()!);
 // end snippet
 
 Section("5. Queries in queries");
@@ -164,18 +164,18 @@ Section("5. Queries in queries");
 var big = Common("SELECT user_id FROM orders WHERE total > ");
 big.AppendInt(100);
 b = Common("SELECT name FROM users WHERE id IN (");
-b.AppendQuery(big.Build());
+b.AppendQuery(big.Build()!);
 b.AppendSafe(") AND active = ");
 b.AppendString("yes");
-q = b.Build();
+q = b.Build()!;
 // The inner query's parameters are numbered with the outer query's.
-Console.WriteLine("postgres: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered).Sql);
-Console.WriteLine("mysql: " + q.Render(Dialect.Mysql, PlaceholderStyle.PercentS).Sql);
+Console.WriteLine("postgres: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered)!.Sql);
+Console.WriteLine("mysql: " + q.Render(Dialect.Mysql, PlaceholderStyle.PercentS)!.Sql);
 // And it's checked again as part of the whole, with problems at its hole.
 var inner = Common("SELECT user_id FROM orders LIMIT ");
 inner.AppendInt(5);
 b = Common("SELECT name FROM people WHERE id IN (");
-b.AppendQuery(inner.Build());
+b.AppendQuery(inner.Build()!);
 b.AppendSafe(")");
 Console.WriteLine("with LIMIT inside: " + b.TemplateProblem);
 // end snippet
@@ -202,17 +202,17 @@ string Search(string? word = null, int? minTotal = null, Identifier? sort = null
         b.AppendInt(minTotal.Value);
     }
     b.AppendSafe(" ORDER BY ");
-    b.AppendIdentifier(sort ?? Identifier.Named("created"));
+    b.AppendIdentifier(sort ?? Identifier.Named("created")!);
     b.AppendSafe(descending ? " DESC LIMIT " : " LIMIT ");
     b.AppendInt(20);
     b.AppendSafe(" OFFSET ");
     b.AppendInt(page * 20);
-    return b.Build().Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered).Sql;
+    return b.Build()!.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered)!.Sql;
 }
 
 Console.WriteLine(Search());
 Console.WriteLine(Search(word: "Launch"));
-Console.WriteLine(Search(minTotal: 100, sort: Identifier.Named("total"), descending: true, page: 2));
+Console.WriteLine(Search(minTotal: 100, sort: Identifier.Named("total")!, descending: true, page: 2));
 
 // A query for fewer databases relaxes the checks for the others: MySQL
 // reads \ in a string as an escape, so it's refused only while MySQL is
@@ -220,8 +220,8 @@ Console.WriteLine(Search(minTotal: 100, sort: Identifier.Named("total"), descend
 b = new QueryBuilder(Dialect.Common);
 b.Targets = new List<Dialect> { Dialect.Postgres, Dialect.Sqlite };
 b.AppendSafe(@"SELECT 'C:\temp' AS p");
-q = b.Build();
-Console.WriteLine("for postgres and sqlite: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered).Sql);
+q = b.Build()!;
+Console.WriteLine("for postgres and sqlite: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered)!.Sql);
 Console.WriteLine("for mysql: " + q.RenderProblem(Dialect.Mysql, PlaceholderStyle.PercentS));
 // end snippet
 
@@ -233,7 +233,7 @@ Section("7. Placeholders for each driver");
 // values with Python's % formatting.
 b = Common("SELECT name FROM users WHERE name LIKE 'a%' ESCAPE '!' AND id = ");
 b.AppendInt(1);
-q = b.Build();
+q = b.Build()!;
 var styles = new[]
 {
     PlaceholderStyle.Question,
@@ -244,13 +244,13 @@ var styles = new[]
 };
 foreach (var style in styles)
 {
-    Console.WriteLine($"{style}: {q.Render(Dialect.Sqlite, style).Sql}");
+    Console.WriteLine($"{style}: {q.Render(Dialect.Sqlite, style)!.Sql}");
 }
 // A named style refuses text holding its marker, which a driver could
 // misread as a name.
 b = Common("SELECT 'a:b' AS s FROM users WHERE id = ");
 b.AppendInt(1);
-Console.WriteLine("colonNamed with 'a:b': " + b.Build().RenderProblem(Dialect.Sqlite, PlaceholderStyle.ColonNamed));
+Console.WriteLine("colonNamed with 'a:b': " + b.Build()!.RenderProblem(Dialect.Sqlite, PlaceholderStyle.ColonNamed));
 // end snippet
 
 Section("8. Each database's own SQL");
@@ -262,16 +262,16 @@ b = new QueryBuilder(Dialect.Postgres);
 b.AppendSafe("INSERT INTO tags (name) VALUES (");
 b.AppendString("sql");
 b.AppendSafe(") ON CONFLICT (name) DO NOTHING RETURNING id");
-q = b.Build();
-Console.WriteLine("upsert: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered).Sql);
+q = b.Build()!;
+Console.WriteLine("upsert: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered)!.Sql);
 // It renders only for its own database.
 Console.WriteLine("for mysql: " + q.RenderProblem(Dialect.Mysql, PlaceholderStyle.PercentS));
 // A common query nests in it, rendered for that database.
 b = new QueryBuilder(Dialect.Postgres);
 b.AppendSafe("SELECT jsonb_agg(x) FROM (");
-b.AppendQuery(big.Build());
+b.AppendQuery(big.Build()!);
 b.AppendSafe(") AS s(x)");
-Console.WriteLine("nested: " + b.Build().Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered).Sql);
+Console.WriteLine("nested: " + b.Build()!.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered)!.Sql);
 // # starts a comment in MySQL only, so a value after it would vanish.
 b = new QueryBuilder(Dialect.Mysql);
 b.AppendSafe("SELECT * FROM t WHERE a = 1 # ");
@@ -283,28 +283,26 @@ Section("9. Quoting by hand");
 
 // snippet: quoting
 // For tools that write SQL text themselves, such as DDL defaults. Each
-// throws an Exception rather than change what it can't write, and a
-// ...Problem method says why.
+// gives null rather than change what it can't write, and a ...Problem
+// method says why.
 Console.WriteLine("mysql name: " + Dialect.Mysql.QuoteName("my `table`"));
 Console.WriteLine("mysql string: " + Dialect.Mysql.QuoteString(@"it's \ fine"));
 Console.WriteLine("postgres string: " + Dialect.Postgres.QuoteString(@"it's \ fine"));
 var longName = new string('n', 64);
 Console.WriteLine("postgres, 64-byte name: " + Dialect.Postgres.NameProblem(longName));
-try
+if (Dialect.Postgres.QuoteString("a\0b") is not null)
 {
-    Dialect.Postgres.QuoteString("a\0b");
     Console.WriteLine("postgres, NUL in a string: quoted");
 }
-catch (Exception)
+else
 {
     Console.WriteLine("postgres, NUL in a string: refused, " + Dialect.Postgres.StringProblem("a\0b"));
 }
-try
+if (Identifier.Named(longName) is not null)
 {
-    Identifier.Named(longName);
     Console.WriteLine("Identifier, 64 bytes: named");
 }
-catch (Exception)
+else
 {
     Console.WriteLine("Identifier, 64 bytes: refused, " + IdentifierProblem(longName));
 }

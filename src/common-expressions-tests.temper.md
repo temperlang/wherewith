@@ -16,7 +16,7 @@ instead, if there is one.
       let found = lexer.scan(text) ?? lexer.endProblem();
       if (found != null) { return found; }
       let parser = new CommonParser(lexer);
-      let tree: CommonExpr? = parser.parseExpression() orelse null;
+      let tree: CommonExpr? = parser.parseExpression();
       if (tree != null) {
         new CommonPrinter(lexer, explicit).print(tree).runs[0]
       } else {
@@ -38,7 +38,7 @@ excerpt the lexer gives: up to 20 code points on each side.
       let out = new StringBuilder();
       var k = 0;
       for (var i = String.begin; text.hasIndex(i); i = text.next(i)) {
-        if (k >= first && k < column + 19) { out.appendCodePoint(text[i]) orelse panic(); }
+        if (k >= first && k < column + 19) { out.appendCodePoint(text[i]); }
         k += 1;
       }
       at(message, 1, column, out.toString())
@@ -88,7 +88,7 @@ tokens, as the builder puts it.
         let found = problem;
         if (found != null) { return found; }
         let parser = new CommonParser(lexer);
-        let parsed: CommonExpr? = parser.parseExpression() orelse null;
+        let parsed: CommonExpr? = parser.parseExpression();
         if (parsed != null) { printed(parsed) } else { parser.problem ?? "fails" }
       }
 
@@ -96,7 +96,7 @@ tokens, as the builder puts it.
 
       private printed(tree: CommonExpr): String {
         let checker = new CommonChecker(lexer, holes.toList(), commonTargets());
-        let kind = checker.check(tree) orelse -1;
+        let kind = checker.check(tree) ?? -1;
         if (kind < 0) { return checker.problem ?? "fails"; }
         let printed = new CommonPrinter(lexer, false).print(tree);
         let out = new StringBuilder();
@@ -130,7 +130,7 @@ tokens, as the builder puts it.
 
     let expr = ExprTag;
 
-    let named(name: String): Identifier { Identifier.named(name) orelse panic() }
+    let named(name: String): Identifier { Identifier.named(name) ?? panic() }
 
 ## Precedence
 
@@ -494,7 +494,7 @@ for MySQL; text can't hold NUL.
       assert(valued([Dialect.mysql], "SELECT a FROM t WHERE a = ", new SqlFloat(tiny)) ==
         at(subnormal, 1, 27, " a FROM t WHERE a = ${h}"));
       assert(expr"a = ${2.2250738585072014e-308} AND b = ${0.0}" == "a = ? AND b = ?");
-      let withNul = "a${String.fromCodePoint(0) orelse panic()}b";
+      let withNul = "a${String.fromCodePoint(0)}b";
       assert(expr"a = ${withNul}" ==
         at("NUL in a text value; PostgreSQL refuses it, and SQLite's functions stop there; remove it", 1, 5, "a = ${h}"));
       assert(expr"a / ${0.0}" == at("/ by zero; databases differ", 1, 3, "a / ${h}"));

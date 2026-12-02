@@ -283,19 +283,19 @@ section("9. Quoting by hand")
 
 -- snippet: quoting
 -- For tools that write SQL text themselves, such as DDL defaults. Each
--- raises an error rather than change what it can't write, which pcall
--- catches, and a ...Problem method says why.
+-- gives null rather than change what it can't write, and a ...Problem
+-- method says why.
 print("mysql name: " .. Dialect.mysql:quoteName("my `table`"))
 print("mysql string: " .. Dialect.mysql:quoteString([[it's \ fine]]))
 print("postgres string: " .. Dialect.postgres:quoteString([[it's \ fine]]))
 local longName = string.rep("n", 64)
 print("postgres, 64-byte name: " .. Dialect.postgres:nameProblem(longName))
-if pcall(Dialect.postgres.quoteString, Dialect.postgres, "a\0b") then
+if null_to_nil(Dialect.postgres:quoteString("a\0b")) ~= nil then
   print("postgres, NUL in a string: quoted")
 else
   print("postgres, NUL in a string: refused, " .. Dialect.postgres:stringProblem("a\0b"))
 end
-if pcall(Identifier.named, longName) then
+if null_to_nil(Identifier.named(longName)) ~= nil then
   print("Identifier, 64 bytes: named")
 else
   print("Identifier, 64 bytes: refused, " .. identifierProblem(longName))

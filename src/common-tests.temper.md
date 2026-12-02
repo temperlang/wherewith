@@ -84,7 +84,7 @@ A common query keeps its values as parameters, and renders for
 for each database with every name quoted its way.
 
     test("the sql tag") {
-      let users = Identifier.named("users") orelse panic();
+      let users = Identifier.named("users") ?? panic();
       let name = "Robert'); DROP TABLE students; --";
       let q = sql"SELECT id FROM ${users} WHERE name = ${name} AND age > ${7}";
       assert(q.dialect.name == "common");
@@ -95,7 +95,7 @@ for each database with every name quoted its way.
       assert(render(q, Dialect.common, PlaceholderStyle.dollarNumbered) ==
         "SELECT id FROM users WHERE name = $1 AND age > $2");
       for (let d of allDialects()) {
-        let id = d.quoteName("id") orelse panic();
+        let id = d.quoteName("id") ?? panic();
         assert(render(q, d, PlaceholderStyle.question) ==
           "SELECT ${id} FROM ${nam(d, "users")} WHERE ${nam(d, "name")} = ? AND ${nam(d, "age")} > ?");
       }
@@ -291,7 +291,7 @@ kind goes: a nested query alone in parentheses, a name where a name
 goes, and only a value after `LIMIT` or `OFFSET`.
 
     test("common holes") {
-      let a = Identifier.named("a") orelse panic();
+      let a = Identifier.named("a") ?? panic();
       let lines = checkTemplate(Dialect.common) { b =>
         b.appendSafe("SELECT a,\n  ");
         b.appendInt(1);
@@ -389,7 +389,7 @@ now.
       let pgOnly = new QueryBuilder(Dialect.common);
       pgOnly.targets = [Dialect.postgres];
       pgOnly.appendSafe("SELECT 1 AS one");
-      let narrow = pgOnly.build() orelse panic();
+      let narrow = pgOnly.build() ?? panic();
       let wrong = checkTemplate(Dialect.mysql) { b =>
         b.appendSafe("SELECT (");
         b.appendQuery(narrow);

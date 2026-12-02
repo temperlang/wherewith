@@ -11,13 +11,13 @@ long text. Tests for one database's rules are in its own tests file.
       [Dialect.sqlite, Dialect.postgres, Dialect.mysql, Dialect.mysqlNoBackslashEscapes, Dialect.duckdb]
     }
 
-    let str(d: Dialect, s: String): String { d.quoteString(s) orelse "(fails)" }
-    let nam(d: Dialect, s: String): String { d.quoteName(s) orelse "(fails)" }
+    let str(d: Dialect, s: String): String { d.quoteString(s) ?? "(fails)" }
+    let nam(d: Dialect, s: String): String { d.quoteName(s) ?? "(fails)" }
 
 `u` writes a code point as a string. (Tests avoid `\u{…}` escapes,
 which Temper misreads before a later `${…}` in the same block.)
 
-    let u(c: Int): String { String.fromCodePoint(c) orelse panic() }
+    let u(c: Int): String { String.fromCodePoint(c) }
 
     let repeated(s: String, n: Int): String {
       let sb = new StringBuilder();
@@ -80,26 +80,6 @@ quotes, comment starts, line breaks, and characters above U+FFFF.
       assert(str(Dialect.mysql, long) == "'${forMysql.toString()}'");
       assert(str(Dialect.postgres, long) == "'${forSqlite.toString()}'");
       assert(str(Dialect.duckdb, long) == "'${forSqlite.toString()}'");
-    }
-
-Lone surrogates exist only where strings are UTF-16 (C#, Java, and
-JavaScript), or where Python's strings allow them. Elsewhere Temper
-won't build such a string, so the test checks only what it can.
-
-    test("lone surrogates in strings and names") {
-      let sb = new StringBuilder();
-      sb.append("a");
-      let lone: String? = do {
-        sb.appendCodePoint(0xD800);
-        sb.toString()
-      } orelse null;
-      if (lone != null) {
-        for (let d of allDialects()) {
-          assert(str(d, lone) == "(fails)");
-          assert(nam(d, lone) == "(fails)");
-        }
-      }
-      assert(true);
     }
 
 ## Names

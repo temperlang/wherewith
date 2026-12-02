@@ -36,7 +36,7 @@ public class Example {
         // What databases would read differently is refused, with its place.
         QueryBuilder bad = new QueryBuilder(Dialect.getCommon());
         bad.appendSafe("SELECT title, dueDate FROM tasks");
-        System.out.println("refused: " + bad.getTemplateProblem()); // and bad.build() throws
+        System.out.println("refused: " + bad.getTemplateProblem()); // and bad.build() gives null
     }
 }
 // end snippet

@@ -127,12 +127,12 @@ does.
 ### Quoting names
 
 `quoteName` quotes a name (an identifier: a table, a column, or other
-object), or bubbles if `nameProblem` finds one. One name at a time:
+object), or gives null if `nameProblem` finds a problem. One name at a time:
 `schema.table` is two names, each quoted.
 
-      public quoteName(name: String): String throws Bubble {
-        if (nameProblem(name) != null) { bubble() }
-        let quote = String.fromCodePoint(nameQuote) orelse panic();
+      public quoteName(name: String): String? {
+        if (nameProblem(name) != null) { return null }
+        let quote = String.fromCodePoint(nameQuote);
         "${quote}${replaceCodePoint(name, nameQuote, "${quote}${quote}")}${quote}"
       }
 
@@ -171,12 +171,12 @@ surrogates (only possible in languages whose strings are UTF-16).
 
 ### Quoting strings
 
-`quoteString` quotes text as a string literal, or bubbles if
-`stringProblem` finds one. Prefer binding values as parameters; this is
+`quoteString` quotes text as a string literal, or gives null if
+`stringProblem` finds a problem. Prefer binding values as parameters; this is
 for SQL that has to be text, such as a `DEFAULT` in DDL.
 
-      public quoteString(value: String): String throws Bubble {
-        if (stringProblem(value) != null) { bubble() }
+      public quoteString(value: String): String? {
+        if (stringProblem(value) != null) { return null }
         var sbOrNull: StringBuilder? = null;
         var upTo = String.begin;
         let end = value.end;
@@ -248,8 +248,8 @@ quoted, as SQL text.
 
       public toString(): String { name }
 
-      public static named(name: String): Identifier throws Bubble {
-        if (identifierProblem(name) != null) { bubble() }
+      public static named(name: String): Identifier? {
+        if (identifierProblem(name) != null) { return null }
         new Identifier(name)
       }
     }

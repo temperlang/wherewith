@@ -20,7 +20,7 @@ or the problem.
     }
 
     let built(b: QueryBuilder): String {
-      let q: Query? = b.build() orelse null;
+      let q: Query? = b.build();
       if (q != null) { render(q, Dialect.common, PlaceholderStyle.question) } else { b.templateProblem ?? "fails" }
     }
 
@@ -47,9 +47,9 @@ or the problem.
       // backend doesn't qualify a test-only function called from a
       // test-only class.
       public get accumulated(): String {
-        let q: Query? = b.build() orelse null;
+        let q: Query? = b.build();
         if (q != null) {
-          do { q.render(Dialect.common, PlaceholderStyle.question).sql } orelse "(fails)"
+          q.render(Dialect.common, PlaceholderStyle.question)?.sql ?? "(fails)"
         } else {
           b.templateProblem ?? "fails"
         }
@@ -66,7 +66,7 @@ canonically, or with every operand's parentheses for `explicit`.
       let found = lexer.scan(text) ?? lexer.endProblem();
       if (found != null) { return found; }
       let parser = new CommonParser(lexer);
-      let tree: CommonStatement? = parser.parseStatement() orelse null;
+      let tree: CommonStatement? = parser.parseStatement();
       if (tree != null) {
         new CommonPrinter(lexer, explicit).printStatement(tree).runs[0]
       } else {
@@ -589,7 +589,7 @@ PostgreSQL's 63 bytes only without PostgreSQL.
     }
 
     let checkTemplateProblem(b: QueryBuilder): String {
-      let ok = do { b.build(); true } orelse false;
+      let ok = b.build() != null;
       if (ok) { "ok" } else { b.templateProblem ?? "fails" }
     }
 
@@ -658,7 +658,7 @@ its hole.
       let pgOnly = new QueryBuilder(Dialect.common);
       pgOnly.targets = [Dialect.postgres];
       pgOnly.appendSafe("SELECT 'C:\\temp' AS p FROM u");
-      let slashed = pgOnly.build() orelse panic();
+      let slashed = pgOnly.build() ?? panic();
       assert(stmt"SELECT a FROM t WHERE a IN (${slashed})" ==
         placed(mark, "backslash in a string for mysql; bind the value instead", 29));
       let pgOuter = new QueryBuilder(Dialect.common);
@@ -699,7 +699,7 @@ query whose parts don't parse can't render.
         "SELECT name, nick AS shown FROM \"Users\" WHERE id = ? AND name LIKE 'a%' ORDER BY name NULLS LAST LIMIT ?");
       assert(render(q, Dialect.common, PlaceholderStyle.percentS) ==
         "SELECT name, nick AS shown FROM \"Users\" WHERE id = %s AND name LIKE 'a%%' ORDER BY name NULLS LAST LIMIT %s");
-      let r = q.render(Dialect.common, PlaceholderStyle.atNamed) orelse panic();
+      let r = q.render(Dialect.common, PlaceholderStyle.atNamed) ?? panic();
       assert(r.sql == "SELECT name, nick AS shown FROM \"Users\" WHERE id = @p1 AND name LIKE 'a%' ORDER BY name NULLS LAST LIMIT @p2");
       assert(r.params.length == 2 && paramText(r.params[1]) == "int:10");
       assert(render(q, Dialect.postgres, PlaceholderStyle.dollarNumbered) ==

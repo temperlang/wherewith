@@ -30,5 +30,5 @@ console.log("params: " + r.params.length);
 // What databases would read differently is refused, with its place.
 const bad = new QueryBuilder(Dialect.common);
 bad.appendSafe("SELECT title, dueDate FROM tasks");
-console.log("refused: " + bad.templateProblem); // and bad.build() throws
+console.log("refused: " + bad.templateProblem); // and bad.build() gives null
 // end snippet

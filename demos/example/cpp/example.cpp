@@ -38,7 +38,7 @@ int main() {
   // What databases would read differently is refused, with its place.
   auto bad = QueryBuilder::make(Dialect::common());
   bad->appendSafe("SELECT title, dueDate FROM tasks");
-  // And bad->build() throws temper::core::TemperBubble.
+  // And bad->build() gives a null pointer.
   std::cout << "refused: " << bad->get_templateProblem().value << "\n";
 }
 // end snippet

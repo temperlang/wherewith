@@ -253,9 +253,9 @@ How deep an expression may nest.
 ## The parser
 
 A recursive-descent parser over a lexer's tokens, once the lexer has
-read the whole template without a problem. It bubbles on the first
-problem, which `problem` then gives, placed as the lexer places its
-own. Its token helpers are public for the
+read the whole template without a problem. It gives null (or false,
+for steps that only check) at the first problem, which `problem` then
+gives, placed as the lexer places its own. Its token helpers are public for the
 [statement parser](common-statements.temper.md), which works on the
 same tokens.
 
@@ -271,39 +271,39 @@ same tokens.
 
 `parseExpression` reads the whole template as one expression.
 
-      public parseExpression(): CommonExpr throws Bubble {
-        let e = expression();
+      public parseExpression(): CommonExpr? {
+        let e = expression() ?? return null;
         let t = peek();
         if (t != null) {
           if (isSymbol(t, char')')) { report("unmatched )", t); }
           report("expected the end of the expression", t);
-          bubble()
+          return null
         }
         e
       }
 
 `parseStatement` reads the whole template as one statement.
 
-      public parseStatement(): CommonStatement throws Bubble {
+      public parseStatement(): CommonStatement? {
         new StatementParser(this).whole()
       }
 
-      public expression(): CommonExpr throws Bubble {
-        enter();
-        let e = disjunction();
+      public expression(): CommonExpr? {
+        enter() || return null;
+        let e = disjunction() ?? return null;
         nesting -= 1;
         e
       }
 
-      private disjunction(): CommonExpr throws Bubble {
-        let first = conjunction();
+      private disjunction(): CommonExpr? {
+        let first = conjunction() ?? return null;
         if (!isKeyword(peek(), "or")) { return first; }
         let at = advance();
         let operands = new ListBuilder<CommonExpr>();
         operands.add(first);
         var depth = first.depth;
         while (true) {
-          let next = conjunction();
+          let next = conjunction() ?? return null;
           operands.add(next);
           depth = larger(depth, next.depth);
           if (!isKeyword(peek(), "or")) { break; }
@@ -312,15 +312,15 @@ same tokens.
         deep(new ChainExpr(at, depth + 1, opOr, operands.toList()))
       }
 
-      private conjunction(): CommonExpr throws Bubble {
-        let first = negation();
+      private conjunction(): CommonExpr? {
+        let first = negation() ?? return null;
         if (!isKeyword(peek(), "and")) { return first; }
         let at = advance();
         let operands = new ListBuilder<CommonExpr>();
         operands.add(first);
         var depth = first.depth;
         while (true) {
-          let next = negation();
+          let next = negation() ?? return null;
           operands.add(next);
           depth = larger(depth, next.depth);
           if (!isKeyword(peek(), "and")) { break; }
@@ -329,109 +329,109 @@ same tokens.
         deep(new ChainExpr(at, depth + 1, opAnd, operands.toList()))
       }
 
-      private negation(): CommonExpr throws Bubble {
+      private negation(): CommonExpr? {
         if (!isKeyword(peek(), "not")) { return predicate(); }
         let at = advance();
-        enter();
-        let operand = negation();
+        enter() || return null;
+        let operand = negation() ?? return null;
         nesting -= 1;
         deep(new UnaryExpr(at, operand.depth + 1, opNot, operand))
       }
 
 A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
 
-      private predicate(): CommonExpr throws Bubble {
-        let left = concatenation();
+      private predicate(): CommonExpr? {
+        let left = concatenation() ?? return null;
         if (peek() == null) { return left; }
         let t = lexer.tokens[pos];
         let op = comparison(t);
         var e = left;
         if (op >= opEq && op <= opGe) {
           advance();
-          let right = concatenation();
+          let right = concatenation() ?? return null;
           e = new BinaryExpr(t, larger(left.depth, right.depth) + 1, op, left, right);
         } else if (isKeyword(t, "is")) {
           advance();
           let negated = isKeyword(peek(), "not");
           if (negated) { advance(); }
-          if (!isKeyword(peek(), "null")) { report("expected NULL", peek()); bubble() }
+          if (!isKeyword(peek(), "null")) { report("expected NULL", peek()); return null }
           advance();
           e = new IsNullExpr(t, left.depth + 1, left, negated);
         } else {
           let negated = isKeyword(t, "not");
           if (negated) {
-            if (!negatable(peekAt(1))) { report("expected IN, BETWEEN, or LIKE after NOT", peekAt(1)); bubble() }
+            if (!negatable(peekAt(1))) { report("expected IN, BETWEEN, or LIKE after NOT", peekAt(1)); return null }
             advance();
           }
           let word = peek();
           if (isKeyword(word, "in")) {
             advance();
-            e = inPredicate(t, left, negated);
+            e = inPredicate(t, left, negated) ?? return null;
           } else if (isKeyword(word, "between")) {
             advance();
-            let low = concatenation();
-            if (!isKeyword(peek(), "and")) { report("expected AND", peek()); bubble() }
+            let low = concatenation() ?? return null;
+            if (!isKeyword(peek(), "and")) { report("expected AND", peek()); return null }
             advance();
-            let high = concatenation();
+            let high = concatenation() ?? return null;
             let depth = larger(left.depth, larger(low.depth, high.depth)) + 1;
             e = new BetweenExpr(t, depth, left, negated, low, high);
           } else if (isKeyword(word, "like")) {
             advance();
-            let pattern = concatenation();
+            let pattern = concatenation() ?? return null;
             var escape: CommonToken? = null;
             if (isKeyword(peek(), "escape")) {
               advance();
               let s = peek();
-              if (s == null || s.kind != tokenString) { report("expected a string after ESCAPE", s); bubble() }
+              if (s == null || s.kind != tokenString) { report("expected a string after ESCAPE", s); return null }
               escape = advance();
             }
             e = new LikeExpr(t, larger(left.depth, pattern.depth) + 1, left, negated, pattern, escape);
           } else if (isKeyword(word, "ilike")) {
             report("ILIKE isn't common SQL", word);
-            bubble()
+            return null
           } else {
             return left;
           }
         }
         let after = peek();
-        if (startsPredicate(after)) { report("comparisons don't chain; add parentheses", after); bubble() }
+        if (startsPredicate(after)) { report("comparisons don't chain; add parentheses", after); return null }
         deep(e)
       }
 
 `IN`, after the keyword: a nested query, or a list.
 
-      private inPredicate(at: CommonToken, left: CommonExpr, negated: Boolean): CommonExpr throws Bubble {
-        expectSymbol(char'(');
+      private inPredicate(at: CommonToken, left: CommonExpr, negated: Boolean): CommonExpr? {
+        expectSymbol(char'(') || return null;
         if (startsQuery(peek())) {
-          let query = subquery();
+          let query = subquery() ?? return null;
           return new InQueryExpr(at, larger(left.depth, query.depth) + 1, left, negated, query);
         }
         let items = new ListBuilder<CommonExpr>();
         var depth = left.depth;
         while (true) {
-          let item = expression();
+          let item = expression() ?? return null;
           items.add(item);
           depth = larger(depth, item.depth);
           if (!isSymbol(peek(), char',')) { break; }
           advance();
         }
-        expectSymbol(char')');
+        expectSymbol(char')') || return null;
         new InListExpr(at, depth + 1, left, negated, items.toList())
       }
 
 `||` chains, refusing an arithmetic operand outside parentheses.
 
-      private concatenation(): CommonExpr throws Bubble {
-        let first = sum();
+      private concatenation(): CommonExpr? {
+        let first = sum() ?? return null;
         if (comparison(peek()) != opConcat) { return first; }
         let at = advance();
-        tightBeside();
+        tightBeside() || return null;
         let operands = new ListBuilder<CommonExpr>();
         operands.add(first);
         var depth = first.depth;
         while (true) {
-          let next = sum();
-          tightBeside();
+          let next = sum() ?? return null;
+          tightBeside() || return null;
           operands.add(next);
           depth = larger(depth, next.depth);
           if (comparison(peek()) != opConcat) { break; }
@@ -440,56 +440,57 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         deep(new ChainExpr(at, depth + 1, opConcat, operands.toList()))
       }
 
-      private tightBeside(): Void throws Bubble {
+      private tightBeside(): Boolean {
         let bare = bareAt;
         if (bare != null) {
           report("arithmetic beside || needs parentheses; databases group them differently", bare);
-          bubble()
+          return false
         }
+        true
       }
 
-      private sum(): CommonExpr throws Bubble {
-        var e = product();
+      private sum(): CommonExpr? {
+        var e = product() ?? return null;
         var bare = bareAt;
         while (true) {
           let op = comparison(peek());
           if (op != opAdd && op != opSub) { break; }
           let t = advance();
-          let right = product();
-          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right));
+          let right = product() ?? return null;
+          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right)) ?? return null;
           bare = t;
         }
         bareAt = bare;
         e
       }
 
-      private product(): CommonExpr throws Bubble {
-        var e = unary();
+      private product(): CommonExpr? {
+        var e = unary() ?? return null;
         var bare: CommonToken? = null;
         while (true) {
           let op = comparison(peek());
           if (op != opMul && op != opDiv && op != opMod) { break; }
           let t = advance();
-          let right = unary();
-          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right));
+          let right = unary() ?? return null;
+          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right)) ?? return null;
           bare = t;
         }
         bareAt = bare;
         e
       }
 
-      private unary(): CommonExpr throws Bubble {
+      private unary(): CommonExpr? {
         let op = comparison(peek());
         if (op != opSub && op != opAdd) { return primary(); }
         let t = advance();
-        enter();
-        let operand = unary();
+        enter() || return null;
+        let operand = unary() ?? return null;
         nesting -= 1;
         deep(new UnaryExpr(t, operand.depth + 1, if (op == opSub) { opNeg } else { opPos }, operand))
       }
 
-      private primary(): CommonExpr throws Bubble {
-        let t = need("expected an expression");
+      private primary(): CommonExpr? {
+        let t = need("expected an expression") ?? return null;
         let kind = t.kind;
         if (kind == tokenInteger || kind == tokenDecimal || kind == tokenString) {
           advance();
@@ -503,7 +504,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
           return new LiteralExpr(t, 1, literal);
         }
         if (kind == tokenValueHole) {
-          if (isSymbol(peekAt(1), char'.')) { report("value where a name goes", t); bubble() }
+          if (isSymbol(peekAt(1), char'.')) { report("value where a name goes", t); return null }
           advance();
           return new ValueExpr(t, 1, holes - 1);
         }
@@ -513,13 +514,13 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         }
         if (kind == tokenQueryStart) {
           report("nested query needs its own parentheses", t);
-          bubble()
+          return null
         }
         if (isSymbol(t, char'(')) {
           advance();
           if (startsQuery(peek())) { return subquery(); }
-          let e = expression();
-          expectSymbol(char')');
+          let e = expression() ?? return null;
+          expectSymbol(char')') || return null;
           return e;
         }
         let word = t.word;
@@ -539,33 +540,33 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
           if (word == "cast") { return castExpr(); }
           if (word == "exists") {
             advance();
-            expectSymbol(char'(');
+            expectSymbol(char'(') || return null;
             let inner = peek();
-            if (!startsQuery(inner)) { report("expected SELECT or a nested query", inner); bubble() }
-            let query = subquery();
+            if (!startsQuery(inner)) { report("expected SELECT or a nested query", inner); return null }
+            let query = subquery() ?? return null;
             return deep(new ExistsExpr(t, query.depth + 1, query));
           }
           if (word == "not") {
             report("NOT here needs parentheses", t);
-            bubble()
+            return null
           }
           if (word == "select") {
             report("a subquery needs its own parentheses", t);
-            bubble()
+            return null
           }
         }
         report("expected an expression", t);
-        bubble()
+        return null
       }
 
 A subquery, just after its `(`: a `SELECT`, or a nested query, which
 must be one, alone in the parentheses.
 
-      public subquery(): SubqueryExpr throws Bubble {
-        let t = need("expected SELECT or a nested query");
-        enter();
+      public subquery(): SubqueryExpr? {
+        let t = need("expected SELECT or a nested query") ?? return null;
+        enter() || return null;
         let statements = new StatementParser(this);
-        let query = if (t.kind == tokenQueryStart) { statements.nestedSelect() } else { statements.select() };
+        let query = if (t.kind == tokenQueryStart) { (statements.nestedSelect() ?? return null) } else { (statements.select() ?? return null) };
         nesting -= 1;
         let close = peek();
         if (!isSymbol(close, char')')) {
@@ -574,11 +575,11 @@ must be one, alone in the parentheses.
           } else {
             report("expected )", close);
           }
-          bubble()
+          return null
         }
         advance();
         let e = new SubqueryExpr(t, query.depth + 1, query);
-        if (e.depth > maxDepth) { report(deepMessage, t); bubble() }
+        if (e.depth > maxDepth) { report(deepMessage, t); return null }
         e
       }
 
@@ -586,18 +587,18 @@ must be one, alone in the parentheses.
         t != null && (t.kind == tokenQueryStart || isKeyword(t, "select"))
       }
 
-      private column(): CommonExpr throws Bubble {
-        let first = name();
+      private column(): CommonExpr? {
+        let first = name() ?? return null;
         if (!isSymbol(peek(), char'.')) { return new ColumnExpr(first.token, 1, null, first); }
         advance();
-        let second = name();
+        let second = name() ?? return null;
         let dot = peek();
-        if (isSymbol(dot, char'.')) { report("name with more than two parts", dot); bubble() }
+        if (isSymbol(dot, char'.')) { report("name with more than two parts", dot); return null }
         new ColumnExpr(first.token, 1, first, second)
       }
 
-      public name(): CommonName throws Bubble {
-        let t = need("expected a name");
+      public name(): CommonName? {
+        let t = need("expected a name") ?? return null;
         let kind = t.kind;
         if (kind != tokenName && kind != tokenQuotedName && kind != tokenWord && kind != tokenNameHole) {
           let message = if (kind == tokenValueHole) {
@@ -608,73 +609,73 @@ must be one, alone in the parentheses.
             "expected a name"
           };
           report(message, t);
-          bubble()
+          return null
         }
         if (kind == tokenWord && lexer.tokenText(t) != t.word) {
           report("bare name not lowercase; quote it to keep its case", t);
-          bubble()
+          return null
         }
         advance();
         new CommonName(t, if (kind == tokenNameHole) { holes - 1 } else { -1 })
       }
 
-      private call(): CommonExpr throws Bubble {
+      private call(): CommonExpr? {
         let t = advance();
         let callee = if (t.kind == tokenWord) { commonFunctions.getOr(t.word, 0) } else { 0 };
         if (callee == 0) {
           report("unknown function ${lexer.tokenText(t)}", t);
-          bubble()
+          return null
         }
         advance();
         let args = new ListBuilder<CommonExpr>();
         if (callee == fnCount && isSymbol(peek(), char'*')) {
           advance();
-          expectSymbol(char')');
+          expectSymbol(char')') || return null;
           return new CallExpr(t, 1, callee, false, args.toList());
         }
         let d = peek();
         let distinct = isKeyword(d, "distinct");
         if (distinct) {
-          if (!CallExpr.isAggregate(callee)) { report("DISTINCT outside an aggregate", d); bubble() }
+          if (!CallExpr.isAggregate(callee)) { report("DISTINCT outside an aggregate", d); return null }
           advance();
         }
         var depth = 0;
         if (!isSymbol(peek(), char')')) {
           while (true) {
-            let arg = expression();
+            let arg = expression() ?? return null;
             args.add(arg);
             depth = larger(depth, arg.depth);
             if (!isSymbol(peek(), char',')) { break; }
             advance();
           }
         }
-        expectSymbol(char')');
+        expectSymbol(char')') || return null;
         let most = mostArgs(callee);
         if (args.length < fewestArgs(callee) || (most >= 0 && args.length > most)) {
           report("${functionNames[callee]} takes ${arityText(callee)}", t);
-          bubble()
+          return null
         }
         deep(new CallExpr(t, depth + 1, callee, distinct, args.toList()))
       }
 
-      private caseExpr(): CommonExpr throws Bubble {
+      private caseExpr(): CommonExpr? {
         let t = advance();
         var depth = 0;
         var subject: CommonExpr? = null;
         if (!isKeyword(peek(), "when")) {
-          let s = expression();
+          let s = expression() ?? return null;
           subject = s;
           depth = s.depth;
         }
-        if (!isKeyword(peek(), "when")) { report("expected WHEN", peek()); bubble() }
+        if (!isKeyword(peek(), "when")) { report("expected WHEN", peek()); return null }
         let whens = new ListBuilder<CommonExpr>();
         let thens = new ListBuilder<CommonExpr>();
         while (isKeyword(peek(), "when")) {
           advance();
-          let w = expression();
-          if (!isKeyword(peek(), "then")) { report("expected THEN", peek()); bubble() }
+          let w = expression() ?? return null;
+          if (!isKeyword(peek(), "then")) { report("expected THEN", peek()); return null }
           advance();
-          let r = expression();
+          let r = expression() ?? return null;
           whens.add(w);
           thens.add(r);
           depth = larger(depth, larger(w.depth, r.depth));
@@ -682,20 +683,20 @@ must be one, alone in the parentheses.
         var otherwise: CommonExpr? = null;
         if (isKeyword(peek(), "else")) {
           advance();
-          let o = expression();
+          let o = expression() ?? return null;
           otherwise = o;
           depth = larger(depth, o.depth);
         }
-        if (!isKeyword(peek(), "end")) { report("expected END", peek()); bubble() }
+        if (!isKeyword(peek(), "end")) { report("expected END", peek()); return null }
         advance();
         deep(new CaseExpr(t, depth + 1, subject, whens.toList(), thens.toList(), otherwise))
       }
 
-      private castExpr(): CommonExpr throws Bubble {
+      private castExpr(): CommonExpr? {
         let t = advance();
-        expectSymbol(char'(');
-        let operand = expression();
-        if (!isKeyword(peek(), "as")) { report("expected AS", peek()); bubble() }
+        expectSymbol(char'(') || return null;
+        let operand = expression() ?? return null;
+        if (!isKeyword(peek(), "as")) { report("expected AS", peek()); return null }
         advance();
         let named = peek();
         var target = 0;
@@ -711,9 +712,9 @@ must be one, alone in the parentheses.
             0
           };
         }
-        if (target == 0) { report("expected INTEGER, DOUBLE, or TEXT", named); bubble() }
+        if (target == 0) { report("expected INTEGER, DOUBLE, or TEXT", named); return null }
         advance();
-        expectSymbol(char')');
+        expectSymbol(char')') || return null;
         deep(new CastExpr(t, operand.depth + 1, operand, target))
       }
 
@@ -721,13 +722,13 @@ must be one, alone in the parentheses.
 
       public peek(): CommonToken? { peekAt(0) }
 
-`need` gives the next token, or bubbles with a message at the end.
+`need` gives the next token, or null with a message at the end.
 
-      public need(message: String): CommonToken throws Bubble {
+      public need(message: String): CommonToken? {
         let t = peek();
         if (t != null) { return t; }
         report(message, null);
-        bubble()
+        return null
       }
 
       public peekAt(ahead: Int): CommonToken? {
@@ -809,29 +810,31 @@ Whether a token starts a predicate, which can't follow another.
         isKeyword(t, "in") || isKeyword(t, "between") || isKeyword(t, "like")
       }
 
-      public expectSymbol(c: Int): Void throws Bubble {
+      public expectSymbol(c: Int): Boolean {
         let t = peek();
         if (!isSymbol(t, c)) {
           report("expected ${shown(c)}", t);
-          bubble()
+          return false
         }
         advance();
+        true
       }
 
 ### Depth and problems
 
-      public enter(): Void throws Bubble {
+      public enter(): Boolean {
         nesting += 1;
         if (nesting > maxDepth) {
           report(deepMessage, peek());
-          bubble()
+          return false
         }
+        true
       }
 
-      private deep(e: CommonExpr): CommonExpr throws Bubble {
+      private deep(e: CommonExpr): CommonExpr? {
         if (e.depth > maxDepth) {
           report(deepMessage, e.at);
-          bubble()
+          return null
         }
         e
       }
@@ -999,9 +1002,9 @@ need.
       public var subqueries: Int = 0;
       public var problem: String? = null;
 
-`check` gives an expression's kind, or bubbles with `problem`.
+`check` gives an expression's kind, or null with `problem`.
 
-      public check(e: CommonExpr): Int throws Bubble {
+      public check(e: CommonExpr): Int? {
         when (e) {
           is LiteralExpr -> do {
             let literal = e.literal;
@@ -1017,56 +1020,56 @@ need.
               kindBoolean
             }
           };
-          is ValueExpr -> value(e);
-          is SubqueryExpr -> new StatementChecker(this).single(e.query);
+          is ValueExpr -> value(e) ?? return null;
+          is SubqueryExpr -> new StatementChecker(this).single(e.query) ?? return null;
           is ExistsExpr -> do {
-            new StatementChecker(this).subquery(e.query.query);
+            new StatementChecker(this).subquery(e.query.query) ?? return null;
             kindBoolean
           };
           is UnaryExpr -> do {
-            let k = check(e.operand);
+            let k = check(e.operand) ?? return null;
             if (e.op == opNot) {
-              condition(k, e.operand);
+              condition(k, e.operand) || return null;
               kindBoolean
             } else {
-              arithmetic(k, e.operand);
-              constant(e);
+              arithmetic(k, e.operand) || return null;
+              constant(e) || return null;
               if (k == kindInteger || k == kindFloat) { k } else { kindUnknown }
             }
           };
-          is BinaryExpr -> binary(e);
-          is ChainExpr -> chain(e);
+          is BinaryExpr -> binary(e) ?? return null;
+          is ChainExpr -> chain(e) ?? return null;
           is IsNullExpr -> do {
-            check(e.operand);
+            check(e.operand) ?? return null;
             kindBoolean
           };
           is InListExpr -> do {
-            let k = check(e.operand);
+            let k = check(e.operand) ?? return null;
             let items = e.items;
             for (let item of items) {
-              if (isLiteral(item, literalNull)) { fail("NULL in an IN list never matches; use IS NULL", item.at); }
-              if (isNullValue(item)) { fail("a null value in an IN list never matches; use IS NULL", item.at); }
-              compare(k, check(item), item.at);
+              if (isLiteral(item, literalNull)) { fail("NULL in an IN list never matches; use IS NULL", item.at) || return null; }
+              if (isNullValue(item)) { fail("a null value in an IN list never matches; use IS NULL", item.at) || return null; }
+              compare(k, (check(item) ?? return null), item.at) || return null;
             }
             kindBoolean
           };
           is InQueryExpr -> do {
-            let k = check(e.operand);
+            let k = check(e.operand) ?? return null;
             let query = e.query;
-            compare(k, check(query), query.at);
-            new StatementChecker(this).inSubquery(query.query);
+            compare(k, (check(query) ?? return null), query.at) || return null;
+            new StatementChecker(this).inSubquery(query.query) || return null;
             kindBoolean
           };
           is BetweenExpr -> do {
-            let k = check(e.operand);
-            compare(k, check(e.low), e.low.at);
-            compare(k, check(e.high), e.high.at);
+            let k = check(e.operand) ?? return null;
+            compare(k, (check(e.low) ?? return null), e.low.at) || return null;
+            compare(k, (check(e.high) ?? return null), e.high.at) || return null;
             kindBoolean
           };
-          is LikeExpr -> like(e);
-          is CaseExpr -> caseKind(e);
-          is CastExpr -> cast(e);
-          is CallExpr -> call(e);
+          is LikeExpr -> like(e) ?? return null;
+          is CaseExpr -> caseKind(e) ?? return null;
+          is CastExpr -> cast(e) ?? return null;
+          is CallExpr -> call(e) ?? return null;
           else -> kindUnknown;
         }
       }
@@ -1078,24 +1081,24 @@ since MySQL's `DOUBLE` leaves those out of its range; text can't hold
 NUL (PostgreSQL refuses it, and SQLite's functions stop there) or lone
 surrogates, which have no UTF-8 form.
 
-      private value(e: ValueExpr): Int throws Bubble {
+      private value(e: ValueExpr): Int? {
         let v = holeValue(e.hole);
         if (v is SqlFloat) {
           let x = v.value;
           if (x - x != 0.0) {
-            fail("infinite or NaN float value; SQLite reads NaN as NULL, and MySQL takes neither; bind NULL instead", e.at);
+            fail("infinite or NaN float value; SQLite reads NaN as NULL, and MySQL takes neither; bind NULL instead", e.at) || return null;
           }
           if (!isFloatZero(x) && x < smallestNormal && x > -smallestNormal && varies(ruleSubnormal)) {
-            fail("subnormal float value, outside MySQL's DOUBLE range; bind 0.0 instead", e.at);
+            fail("subnormal float value, outside MySQL's DOUBLE range; bind 0.0 instead", e.at) || return null;
           }
         } else if (v is SqlText) {
           let text = v.value;
           for (var i = String.begin; text.hasIndex(i); i = text.next(i)) {
             let c = text[i];
             if (c == 0) {
-              fail("NUL in a text value; PostgreSQL refuses it, and SQLite's functions stop there; remove it", e.at);
+              fail("NUL in a text value; PostgreSQL refuses it, and SQLite's functions stop there; remove it", e.at) || return null;
             }
-            if (c >= 0xD800 && c <= 0xDFFF) { fail("lone surrogate in a text value, which has no UTF-8 form", e.at); }
+            if (c >= 0xD800 && c <= 0xDFFF) { fail("lone surrogate in a text value, which has no UTF-8 form", e.at) || return null; }
           }
         }
         valueKind(e.hole)
@@ -1131,39 +1134,39 @@ written or from its hole.
 
 Comparisons and arithmetic.
 
-      private binary(e: BinaryExpr): Int throws Bubble {
+      private binary(e: BinaryExpr): Int? {
         let op = e.op;
-        let left = check(e.left);
-        let right = check(e.right);
+        let left = check(e.left) ?? return null;
+        let right = check(e.right) ?? return null;
         if (op >= opEq && op <= opGe) {
           if (isLiteral(e.left, literalNull) || isLiteral(e.right, literalNull)) {
             let shown = lexer.tokenText(e.at);
             let hint = if (op == opEq) { "; use IS NULL" } else if (op == opNe) { "; use IS NOT NULL" } else { "" };
-            fail("${shown} NULL is never true${hint}", e.at);
+            fail("${shown} NULL is never true${hint}", e.at) || return null;
           }
           if (isNullValue(e.left) || isNullValue(e.right)) {
             let shown = lexer.tokenText(e.at);
             let hint = if (op == opEq) { "; use IS NULL" } else if (op == opNe) { "; use IS NOT NULL" } else { "" };
-            fail("${shown} with a null value is never true${hint}", e.at);
+            fail("${shown} with a null value is never true${hint}", e.at) || return null;
           }
-          compare(left, right, e.at);
+          compare(left, right, e.at) || return null;
           return kindBoolean;
         }
-        arithmetic(left, e.left);
-        arithmetic(right, e.right);
+        arithmetic(left, e.left) || return null;
+        arithmetic(right, e.right) || return null;
         let float = left == kindFloat || right == kindFloat;
         if (op == opDiv || op == opMod) {
           if (op == opDiv && !float && varies(ruleDivision)) {
-            fail("/ without a float operand; databases divide integers differently", e.at);
+            fail("/ without a float operand; databases divide integers differently", e.at) || return null;
           }
-          if (op == opMod && float && varies(ruleKinds)) { fail("% of a float; SQLite truncates it to an integer", e.at); }
-          if (isZero(e.right) && varies(ruleKinds)) { fail("${opTexts[op]} by zero; databases differ", e.at); }
+          if (op == opMod && float && varies(ruleKinds)) { fail("% of a float; SQLite truncates it to an integer", e.at) || return null; }
+          if (isZero(e.right) && varies(ruleKinds)) { fail("${opTexts[op]} by zero; databases differ", e.at) || return null; }
         }
-        constant(e);
+        constant(e) || return null;
         if (op == opDiv || float) {
           let x = floatOf(e);
           if (x != null && x - x != 0.0 && varies(ruleKinds)) {
-            fail("constant arithmetic gives infinity or NaN; databases differ", e.at);
+            fail("constant arithmetic gives infinity or NaN; databases differ", e.at) || return null;
           }
         }
         if (op == opDiv || float) {
@@ -1177,24 +1180,24 @@ Comparisons and arithmetic.
 
 `AND`, `OR`, and `||`.
 
-      private chain(e: ChainExpr): Int throws Bubble {
+      private chain(e: ChainExpr): Int? {
         let operands = e.operands;
         for (let operand of operands) {
-          let k = check(operand);
+          let k = check(operand) ?? return null;
           if (e.op != opConcat) {
-            condition(k, operand);
+            condition(k, operand) || return null;
           } else if (k == kindBoolean && varies(ruleBooleanText)) {
-            fail("a boolean in ||; databases write booleans differently", operand.at);
+            fail("a boolean in ||; databases write booleans differently", operand.at) || return null;
           } else if (k == kindFloat && varies(ruleKinds)) {
-            fail("a float in ||; databases write floats differently", operand.at);
+            fail("a float in ||; databases write floats differently", operand.at) || return null;
           }
         }
         if (e.op == opConcat) { kindText } else { kindBoolean }
       }
 
-      private like(e: LikeExpr): Int throws Bubble {
-        textual(check(e.operand), e.operand, "LIKE");
-        textual(check(e.pattern), e.pattern, "LIKE");
+      private like(e: LikeExpr): Int? {
+        textual((check(e.operand) ?? return null), e.operand, "LIKE") || return null;
+        textual((check(e.pattern) ?? return null), e.pattern, "LIKE") || return null;
         let pattern = e.pattern;
         let escape = e.escape;
         let literal: String? = if (pattern is LiteralExpr && pattern.literal == literalString) {
@@ -1203,12 +1206,12 @@ Comparisons and arithmetic.
           null
         };
         if (escape != null) {
-          escaped(escape, literal ?? valueText(pattern), pattern);
+          escaped(escape, literal ?? valueText(pattern), pattern) || return null;
         } else if (varies(ruleLikeEscape)) {
           if (literal == null) {
-            fail("LIKE without ESCAPE takes only a literal pattern", pattern.at);
+            fail("LIKE without ESCAPE takes only a literal pattern", pattern.at) || return null;
           } else if (hasCodePoint(literal, char'\\')) {
-            fail("\\ in a LIKE pattern without ESCAPE; databases differ", pattern.at);
+            fail("\\ in a LIKE pattern without ESCAPE; databases differ", pattern.at) || return null;
           }
         }
         kindBoolean
@@ -1217,12 +1220,12 @@ Comparisons and arithmetic.
 `escaped` checks an `ESCAPE` string, and a pattern's escapes, if it's
 a literal or a value.
 
-      private escaped(escape: CommonToken, literal: String?, pattern: CommonExpr): Void throws Bubble {
+      private escaped(escape: CommonToken, literal: String?, pattern: CommonExpr): Boolean {
         let esc = lexer.stringValue(escape);
         let c = if (esc.isEmpty) { -1 } else { esc[String.begin] };
-        if (c < 0 || esc.next(String.begin) < esc.end) { fail("ESCAPE takes one character", escape); }
+        if (c < 0 || esc.next(String.begin) < esc.end) { fail("ESCAPE takes one character", escape) || return false; }
         if (c == char'\'' || c == char'%' || c == char'_') {
-          fail("${shown(c)} can't be the escape character", escape);
+          fail("${shown(c)} can't be the escape character", escape) || return false;
         }
         if (literal != null) {
           var i = String.begin;
@@ -1231,18 +1234,19 @@ a literal or a value.
               let next = literal.next(i);
               let d = if (literal.hasIndex(next)) { literal[next] } else { -1 };
               if (d != char'%' && d != char'_' && d != c) {
-                fail("escape character not before %, _, or itself", pattern.at);
+                fail("escape character not before %, _, or itself", pattern.at) || return false;
               }
               i = next;
             }
             i = literal.next(i);
           }
         }
+        true
       }
 
-      private caseKind(e: CaseExpr): Int throws Bubble {
+      private caseKind(e: CaseExpr): Int? {
         let subject = e.subject;
-        let subjectKind = if (subject != null) { check(subject) } else { kindUnknown };
+        let subjectKind = if (subject != null) { (check(subject) ?? return null) } else { kindUnknown };
         let whens = e.whens;
         let thens = e.thens;
         let kinds = new ListBuilder<Int>();
@@ -1250,57 +1254,57 @@ a literal or a value.
         for (var i = 0; i < whens.length; i += 1) {
           let w = whens[i];
           if (subject != null) {
-            if (isLiteral(w, literalNull)) { fail("WHEN NULL never matches; use WHEN x IS NULL", w.at); }
-            if (isNullValue(w)) { fail("WHEN with a null value never matches; use WHEN x IS NULL", w.at); }
-            compare(subjectKind, check(w), w.at);
+            if (isLiteral(w, literalNull)) { fail("WHEN NULL never matches; use WHEN x IS NULL", w.at) || return null; }
+            if (isNullValue(w)) { fail("WHEN with a null value never matches; use WHEN x IS NULL", w.at) || return null; }
+            compare(subjectKind, (check(w) ?? return null), w.at) || return null;
           } else {
-            condition(check(w), w);
+            condition((check(w) ?? return null), w) || return null;
           }
-          kinds.add(check(thens[i]));
+          kinds.add(check(thens[i]) ?? return null);
           results.add(thens[i]);
         }
         let otherwise = e.otherwise;
         if (otherwise != null) {
-          kinds.add(check(otherwise));
+          kinds.add(check(otherwise) ?? return null);
           results.add(otherwise);
         }
         mixed(kinds, results, "CASE")
       }
 
-      private cast(e: CastExpr): Int throws Bubble {
-        let k = check(e.operand);
+      private cast(e: CastExpr): Int? {
+        let k = check(e.operand) ?? return null;
         let target = e.target;
         let differ = varies(ruleKinds);
-        if (k == kindBoolean && differ) { fail("CAST of a boolean; databases convert booleans differently", e.at); }
+        if (k == kindBoolean && differ) { fail("CAST of a boolean; databases convert booleans differently", e.at) || return null; }
         if (k == kindFloat && target == castInteger && differ) {
-          fail("CAST of a float to INTEGER; SQLite truncates, the others round", e.at);
+          fail("CAST of a float to INTEGER; SQLite truncates, the others round", e.at) || return null;
         }
         if (k == kindFloat && target == castText && differ) {
-          fail("CAST of a float to TEXT; databases write floats differently", e.at);
+          fail("CAST of a float to TEXT; databases write floats differently", e.at) || return null;
         }
         let operand = e.operand;
         if (operand is LiteralExpr && operand.literal == literalString && target != castText && differ) {
           if (!plainNumber(lexer.stringValue(operand.at), target == castDouble)) {
-            fail("CAST of a string that isn't a plain number", e.at);
+            fail("CAST of a string that isn't a plain number", e.at) || return null;
           }
         }
-        constant(e);
+        constant(e) || return null;
         if (target == castInteger) { kindInteger } else if (target == castDouble) { kindFloat } else { kindText }
       }
 
-      private call(e: CallExpr): Int throws Bubble {
+      private call(e: CallExpr): Int? {
         let callee = e.callee;
         let args = e.args;
         let name = functionNames[callee];
         let aggregate = CallExpr.isAggregate(callee);
         if (aggregate) {
-          if (aggregates > 0) { fail("aggregate inside an aggregate", e.at); }
+          if (aggregates > 0) { fail("aggregate inside an aggregate", e.at) || return null; }
           aggregates += 1;
         }
         let kinds = new ListBuilder<Int>();
         let exprs = new ListBuilder<CommonExpr>();
         for (let arg of args) {
-          kinds.add(check(arg));
+          kinds.add(check(arg) ?? return null);
           exprs.add(arg);
         }
         if (aggregate) { aggregates -= 1; }
@@ -1308,16 +1312,16 @@ a literal or a value.
         if (callee == fnCoalesce) { return mixed(kinds, exprs, name); }
         let first = kinds[0];
         if (callee == fnNullif) {
-          compare(first, kinds[1], args[1].at);
+          compare(first, kinds[1], args[1].at) || return null;
           return known(first);
         }
         if (callee == fnMin || callee == fnMax) {
-          if (first == kindBoolean && varies(ruleKinds)) { fail("a boolean in ${name}", args[0].at); }
+          if (first == kindBoolean && varies(ruleKinds)) { fail("a boolean in ${name}", args[0].at) || return null; }
           return known(first);
         }
         if (callee == fnAbs || callee == fnAvg || callee == fnSum) {
-          numeric(first, args[0], name);
-          if (callee == fnAbs) { constant(e); }
+          numeric(first, args[0], name) || return null;
+          if (callee == fnAbs) { constant(e) || return null; }
           return if (callee == fnAvg || first == kindFloat) {
             kindFloat
           } else if (callee == fnAbs && first == kindInteger) {
@@ -1326,28 +1330,28 @@ a literal or a value.
             kindUnknown
           };
         }
-        textual(first, args[0], name);
+        textual(first, args[0], name) || return null;
         if (callee == fnReplace) {
-          textual(kinds[1], args[1], name);
-          textual(kinds[2], args[2], name);
+          textual(kinds[1], args[1], name) || return null;
+          textual(kinds[2], args[2], name) || return null;
         }
         if (callee == fnSubstr) {
           for (var i = 1; i < args.length; i += 1) {
             let k = kinds[i];
             if (k != kindInteger && k != kindUnknown && k != kindNull && varies(ruleKinds)) {
-              fail("${described(k)} in SUBSTR", args[i].at);
+              fail("${described(k)} in SUBSTR", args[i].at) || return null;
             }
           }
           let start = constantOf(args[1], lexer, holes);
           let below = start.kind == constantInteger && start.integer < 1i64;
           if ((literalSign(args[1]) <= 0 || below) && varies(ruleSubstr)) {
-            fail("SUBSTR start below 1; databases differ", args[1].at);
+            fail("SUBSTR start below 1; databases differ", args[1].at) || return null;
           }
           if (args.length > 2) {
             let length = constantOf(args[2], lexer, holes);
             let negative = length.kind == constantInteger && length.integer < 0i64;
             if ((literalSign(args[2]) < 0 || negative) && varies(ruleSubstr)) {
-              fail("SUBSTR length below 0; databases differ", args[2].at);
+              fail("SUBSTR length below 0; databases differ", args[2].at) || return null;
             }
           }
           for (var i = 1; i < args.length; i += 1) {
@@ -1355,7 +1359,7 @@ a literal or a value.
             let wide = k.kind == constantInteger && (k.integer < minInt32 || k.integer > maxInt32);
             if (wide && hasTarget("postgres")) {
               let which = if (i == 1) { "start" } else { "length" };
-              fail("SUBSTR ${which} past 32 bits; PostgreSQL refuses it", args[i].at);
+              fail("SUBSTR ${which} past 32 bits; PostgreSQL refuses it", args[i].at) || return null;
             }
           }
         }
@@ -1364,36 +1368,41 @@ a literal or a value.
 
 ### Kinds
 
-      public condition(k: Int, e: CommonExpr): Void throws Bubble {
+      public condition(k: Int, e: CommonExpr): Boolean {
         if ((k == kindInteger || k == kindFloat || k == kindText) && varies(ruleKinds)) {
-          fail("${described(k)} where a condition goes", e.at);
+          fail("${described(k)} where a condition goes", e.at) || return false;
         }
+        true
       }
 
-      private arithmetic(k: Int, e: CommonExpr): Void throws Bubble {
-        if ((k == kindBoolean || k == kindText) && varies(ruleKinds)) { fail("${described(k)} in arithmetic", e.at); }
+      private arithmetic(k: Int, e: CommonExpr): Boolean {
+        if ((k == kindBoolean || k == kindText) && varies(ruleKinds)) { fail("${described(k)} in arithmetic", e.at) || return false; }
+        true
       }
 
-      private numeric(k: Int, e: CommonExpr, name: String): Void throws Bubble {
-        if ((k == kindBoolean || k == kindText) && varies(ruleKinds)) { fail("${described(k)} in ${name}", e.at); }
+      private numeric(k: Int, e: CommonExpr, name: String): Boolean {
+        if ((k == kindBoolean || k == kindText) && varies(ruleKinds)) { fail("${described(k)} in ${name}", e.at) || return false; }
+        true
       }
 
-      private textual(k: Int, e: CommonExpr, name: String): Void throws Bubble {
+      private textual(k: Int, e: CommonExpr, name: String): Boolean {
         if ((k == kindBoolean || k == kindInteger || k == kindFloat) && varies(ruleKinds)) {
-          fail("${described(k)} in ${name}", e.at);
+          fail("${described(k)} in ${name}", e.at) || return false;
         }
+        true
       }
 
-      private compare(a: Int, b: Int, at: CommonToken): Void throws Bubble {
+      private compare(a: Int, b: Int, at: CommonToken): Boolean {
         let x = family(a);
         let y = family(b);
-        if (x != 0 && y != 0 && x != y && varies(ruleKinds)) { fail("comparing ${described(a)} with ${described(b)}", at); }
+        if (x != 0 && y != 0 && x != y && varies(ruleKinds)) { fail("comparing ${described(a)} with ${described(b)}", at) || return false; }
+        true
       }
 
 `mixed` is the kind of results that may be any of several, as `CASE`
 and `COALESCE` give, refusing kinds that differ.
 
-      private mixed(kinds: ListBuilder<Int>, exprs: ListBuilder<CommonExpr>, name: String): Int throws Bubble {
+      private mixed(kinds: ListBuilder<Int>, exprs: ListBuilder<CommonExpr>, name: String): Int? {
         var first = kindNull;
         var result = kindNull;
         for (var i = 0; i < kinds.length; i += 1) {
@@ -1404,7 +1413,7 @@ and `COALESCE` give, refusing kinds that differ.
             if (g == 0) {
               first = k;
             } else if (g != f && varies(ruleKinds)) {
-              fail("${name} mixes ${described(first)} and ${described(k)}", exprs[i].at);
+              fail("${name} mixes ${described(first)} and ${described(k)}", exprs[i].at) || return null;
             }
           }
           result = if (result == kindNull) {
@@ -1420,9 +1429,9 @@ and `COALESCE` give, refusing kinds that differ.
         result
       }
 
-      public fail(message: String, at: CommonToken): Void throws Bubble {
+      public fail(message: String, at: CommonToken): Boolean {
         problem = lexer.located(message, at.line, at.column, at.offset);
-        bubble()
+        false
       }
 
 `varies` says whether the targets read something differently, by its
@@ -1523,7 +1532,7 @@ matter.
             let a = floatOf(e.left);
             let b = floatOf(e.right);
             if (a == null || b == null) { return null; }
-            floatArithmetic(op, a ?? 0.0, b ?? 0.0)
+            floatArithmetic(op, a, b)
           };
           is CastExpr -> if (e.target == castText) { null } else { floatOf(e.operand) };
           is CallExpr -> do {
@@ -1548,7 +1557,7 @@ null for a division by zero.
         } else if (isFloatZero(b)) {
           null
         } else {
-          (a / b) orelse null
+          a / b
         }
       }
 
@@ -1641,13 +1650,14 @@ turns into a float, DuckDB widens or refuses, and the others refuse;
 or a float that isn't finite, which SQLite and DuckDB give and the
 others refuse.
 
-      private constant(e: CommonExpr): Void throws Bubble {
+      private constant(e: CommonExpr): Boolean {
         let k = constantOf(e, lexer, holes);
         if (k.kind == constantOverflow) {
-          fail("constant arithmetic overflows a 64-bit integer; databases differ", e.at);
+          fail("constant arithmetic overflows a 64-bit integer; databases differ", e.at) || return false;
         } else if (k.kind == constantNotFinite) {
-          fail("constant arithmetic gives infinity or NaN; databases differ", e.at);
+          fail("constant arithmetic gives infinity or NaN; databases differ", e.at) || return false;
         }
+        true
       }
     }
 
@@ -1794,19 +1804,19 @@ integers wrap.
       } else if (b == -1i64) {
         integerConstant(0i64, bound)
       } else {
-        // Neither divides by zero, which is all `orelse` covers.
-        integerConstant((a % b) orelse 0i64, bound)
+        // Neither divides by zero.
+        integerConstant(a % b, bound)
       }
     }
 
     let multiplyOverflows(a: Int64, b: Int64): Boolean {
       if (a == 0i64 || b == 0i64) { return false; }
       if (a > 0i64) {
-        if (b > 0i64) { a > ((maxInt64 / b) orelse 0i64) } else { b < ((minInt64 / a) orelse 0i64) }
+        if (b > 0i64) { a > maxInt64 / b } else { b < minInt64 / a }
       } else if (b > 0i64) {
-        a < ((minInt64 / b) orelse 0i64)
+        a < minInt64 / b
       } else {
-        b < ((maxInt64 / a) orelse 0i64)
+        b < maxInt64 / a
       }
     }
 
@@ -2445,7 +2455,7 @@ one, such as a `BIGINT` column or a value, is cast to `INTEGER`.
           let t = target;
           if (t != null) {
             let value = lexer.stringValue(e.at);
-            out.append(t.dialect.quoteString(value) orelse "");
+            out.append(t.dialect.quoteString(value) ?? "");
             if (problem == null) {
               let found = t.dialect.stringProblem(value);
               if (found != null) { problem = "${found} for ${t.dialect.name}"; }
@@ -2480,7 +2490,7 @@ one, such as a `BIGINT` column or a value, is cast to `INTEGER`.
       public nameValue(value: String): Void {
         let t = target;
         if (t != null) {
-          out.append(t.dialect.quoteName(value) orelse "");
+          out.append(t.dialect.quoteName(value) ?? "");
           if (problem == null) {
             let found = t.dialect.nameProblem(value);
             if (found != null) { problem = "${found} for ${t.dialect.name}"; }

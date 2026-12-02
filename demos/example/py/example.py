@@ -31,5 +31,5 @@ print("params: " + str(len(r.params)))
 # What databases would read differently is refused, with its place.
 bad = QueryBuilder(Dialect.common)
 bad.append_safe("SELECT title, dueDate FROM tasks")
-print("refused: " + bad.template_problem)  # and bad.build() raises
+print("refused: " + bad.template_problem)  # and bad.build() gives None
 # end snippet

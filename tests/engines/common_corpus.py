@@ -607,7 +607,11 @@ def common(*pieces, targets=None):
             b.append_safe(p)
         else:
             p.append(b)
-    return b.build()
+    q = b.build()
+    if q is None:
+        # Refused, as the sql tag would refuse it, saying why.
+        raise ValueError(b.template_problem)
+    return q
 
 
 def norm(v):

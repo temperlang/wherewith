@@ -266,22 +266,20 @@ section("9. Quoting by hand")
 
 # snippet: quoting
 # For tools that write SQL text themselves, such as DDL defaults. Each
-# raises RuntimeError rather than change what it can't write, and a
-# _problem function says why.
+# gives None rather than change what it can't write, and a _problem
+# function says why.
 print("mysql name: " + Dialect.mysql.quote_name("my `table`"))
 print("mysql string: " + Dialect.mysql.quote_string("it's \\ fine"))
 print("postgres string: " + Dialect.postgres.quote_string("it's \\ fine"))
 long_name = "n" * 64
 print("postgres, 64-byte name: " + Dialect.postgres.name_problem(long_name))
-try:
-    Dialect.postgres.quote_string("a\0b")
+if Dialect.postgres.quote_string("a\0b") is not None:
     print("postgres, NUL in a string: quoted")
-except RuntimeError:
+else:
     print("postgres, NUL in a string: refused, " + Dialect.postgres.string_problem("a\0b"))
-try:
-    Identifier.named(long_name)
+if Identifier.named(long_name) is not None:
     print("Identifier, 64 bytes: named")
-except RuntimeError:
+else:
     print("Identifier, 64 bytes: refused, " + identifier_problem(long_name))
 # end snippet
 

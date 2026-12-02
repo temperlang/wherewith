@@ -6,7 +6,7 @@
 // snippet: example
 use wherewith::{Dialect, PlaceholderStyle, QueryBuilder};
 
-fn main() -> temper_core::Result<()> {
+fn main() -> Result<(), &'static str> {
     let word = "Launch";
 
     // One query, in the common dialect, checked for every database.
@@ -17,13 +17,13 @@ fn main() -> temper_core::Result<()> {
     b.append_int(20);
     b.append_safe(" OFFSET ");
     b.append_int(40);
-    let q = b.build()?;
+    let q = b.build().ok_or("refused")?;
 
     // Rendered for each database, with the placeholders its driver takes.
-    println!("sqlite: {}", q.render(Dialect::sqlite(), PlaceholderStyle::question())?.sql());
-    println!("postgres: {}", q.render(Dialect::postgres(), PlaceholderStyle::dollar_numbered())?.sql());
-    println!("mysql: {}", q.render(Dialect::mysql(), PlaceholderStyle::percent_s())?.sql());
-    let r = q.render(Dialect::duckdb(), PlaceholderStyle::dollar_numbered())?;
+    println!("sqlite: {}", q.render(Dialect::sqlite(), PlaceholderStyle::question()).ok_or("refused")?.sql());
+    println!("postgres: {}", q.render(Dialect::postgres(), PlaceholderStyle::dollar_numbered()).ok_or("refused")?.sql());
+    println!("mysql: {}", q.render(Dialect::mysql(), PlaceholderStyle::percent_s()).ok_or("refused")?.sql());
+    let r = q.render(Dialect::duckdb(), PlaceholderStyle::dollar_numbered()).ok_or("refused")?;
     println!("duckdb: {}", r.sql());
     // The values travel apart from the SQL, for the driver to bind.
     println!("params: {}", r.params().len());
@@ -31,7 +31,7 @@ fn main() -> temper_core::Result<()> {
     // What databases would read differently is refused, with its place.
     let bad = QueryBuilder::new(Dialect::common());
     bad.append_safe("SELECT title, dueDate FROM tasks");
-    // And bad.build() gives an Err.
+    // And bad.build() gives None.
     println!("refused: {}", bad.template_problem().unwrap_or_default());
     Ok(())
 }

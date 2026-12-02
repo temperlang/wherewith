@@ -28,7 +28,7 @@ template with DuckDB's lexing rules:
 
 ```temper inert
 let q = duckdb"SELECT tags[1:${2}] FROM t WHERE name = ${"it's"}";
-let r = q.render(Dialect.duckdb, PlaceholderStyle.dollarNumbered) orelse panic();
+let r = q.render(Dialect.duckdb, PlaceholderStyle.dollarNumbered) ?? panic();
 r.sql; // SELECT tags[1: $1] FROM t WHERE name = $2
 ```
 

@@ -22,7 +22,7 @@ what every language prints. The site shows the lines between each
 
     // A query's SQL for a database, with that style's placeholders.
     let sqlFor(q: Query, d: Dialect, style: PlaceholderStyle): String {
-      let r = q.render(d, style) orelse panic();
+      let r = q.render(d, style) ?? panic();
       r.sql
     }
 
@@ -81,7 +81,7 @@ what every language prints. The site shows the lines between each
       b.appendInt(20);
       b.appendSafe(" OFFSET ");
       b.appendInt(page * 20);
-      sqlFor(b.build() orelse panic(), Dialect.postgres, PlaceholderStyle.dollarNumbered)
+      sqlFor(b.build() ?? panic(), Dialect.postgres, PlaceholderStyle.dollarNumbered)
     }
     // end snippet
 
@@ -133,13 +133,13 @@ what every language prints. The site shows the lines between each
       say("by hand: SELECT id FROM students WHERE name = '${name}'");
       // A hole sends the value apart from the SQL, for the driver to bind.
       let r = sql"SELECT id FROM students WHERE name = ${name}".render(
-        Dialect.sqlite, PlaceholderStyle.question) orelse panic();
+        Dialect.sqlite, PlaceholderStyle.question) ?? panic();
       say("wherewith: ${r.sql}");
       say("params: ${joinedValues(r.params)}");
 
       // A name from outside is an Identifier, quoted for each database,
       // never a value or SQL.
-      let table = Identifier.named("students\"; DROP TABLE x; --") orelse panic();
+      let table = Identifier.named("students\"; DROP TABLE x; --") ?? panic();
       let named = sql"SELECT * FROM ${table}";
       say("a hostile name: ${sqlFor(named, Dialect.sqlite, PlaceholderStyle.question)}");
       say("in MySQL: ${sqlFor(named, Dialect.mysql, PlaceholderStyle.percentS)}");
@@ -227,10 +227,10 @@ what every language prints. The site shows the lines between each
       section(out, "6. Building queries in code");
 
       // snippet: dynamic
-      let created = Identifier.named("created") orelse panic();
+      let created = Identifier.named("created") ?? panic();
       say(search(null, null, created, false, 0));
       say(search("Launch", null, created, false, 0));
-      say(search(null, 100, Identifier.named("total") orelse panic(), true, 2));
+      say(search(null, 100, Identifier.named("total") ?? panic(), true, 2));
 
       // A query for fewer databases relaxes the checks for the others:
       // MySQL reads \ in a string as an escape, so it's refused only while
@@ -238,7 +238,7 @@ what every language prints. The site shows the lines between each
       let few = new QueryBuilder(Dialect.common);
       few.targets = [Dialect.postgres, Dialect.sqlite];
       few.appendSafe("SELECT 'C:\\temp' AS p");
-      let path = few.build() orelse panic();
+      let path = few.build() ?? panic();
       say("for postgres and sqlite: ${sqlFor(path, Dialect.postgres, PlaceholderStyle.dollarNumbered)}");
       say("for mysql: ${path.renderProblem(Dialect.mysql, PlaceholderStyle.percentS) ?? ""}");
       // end snippet
@@ -290,23 +290,21 @@ what every language prints. The site shows the lines between each
 
       // snippet: quoting
       // For tools that write SQL text themselves, such as DDL defaults.
-      // Each bubbles rather than change what it can't write, and a
+      // Each gives null rather than change what it can't write, and a
       // ...Problem method says why.
-      say("mysql name: ${Dialect.mysql.quoteName("my `table`") orelse panic()}");
-      say("mysql string: ${Dialect.mysql.quoteString("it's \\ fine") orelse panic()}");
-      say("postgres string: ${Dialect.postgres.quoteString("it's \\ fine") orelse panic()}");
+      say("mysql name: ${Dialect.mysql.quoteName("my `table`") ?? panic()}");
+      say("mysql string: ${Dialect.mysql.quoteString("it's \\ fine") ?? panic()}");
+      say("postgres string: ${Dialect.postgres.quoteString("it's \\ fine") ?? panic()}");
       let longName = new StringBuilder();
       for (var i = 0; i < 64; i += 1) { longName.append("n"); }
       let long = longName.toString();
       say("postgres, 64-byte name: ${Dialect.postgres.nameProblem(long) ?? ""}");
-      let withNul = "a${String.fromCodePoint(0) orelse panic()}b";
+      let withNul = "a${String.fromCodePoint(0)}b";
       say("postgres, NUL in a string: ${
-        do { Dialect.postgres.quoteString(withNul); "quoted" }
-        orelse "refused, ${Dialect.postgres.stringProblem(withNul) ?? ""}"
+        if (Dialect.postgres.quoteString(withNul) != null) { "quoted" } else { "refused, ${Dialect.postgres.stringProblem(withNul) ?? ""}" }
       }");
       say("Identifier, 64 bytes: ${
-        do { Identifier.named(long); "named" }
-        orelse "refused, ${identifierProblem(long) ?? ""}"
+        if (Identifier.named(long) != null) { "named" } else { "refused, ${identifierProblem(long) ?? ""}" }
       }");
       // end snippet
 

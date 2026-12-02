@@ -26,12 +26,12 @@ The `sql` tag makes a [Query](query.temper.md) whose dialect is
 runs, and panicking on a problem:
 
 ```temper inert
-let users = Identifier.named("Users") orelse panic();
+let users = Identifier.named("Users") ?? panic();
 let q = sql"select name from ${users} where id = ${42}";
 q.dialect; // Dialect.common
-q.render(Dialect.sqlite, PlaceholderStyle.question).sql;
+q.render(Dialect.sqlite, PlaceholderStyle.question)?.sql;
 // SELECT "name" FROM "Users" WHERE "id" = ?
-q.render(Dialect.common, PlaceholderStyle.question).sql;
+q.render(Dialect.common, PlaceholderStyle.question)?.sql;
 // SELECT name FROM "Users" WHERE id = ?
 ```
 
@@ -582,7 +582,7 @@ A keyword, or a bare name, which must be lowercase.
         let key = new StringBuilder();
         if (upper) {
           for (var j = start; j < i; j = text.next(j)) {
-            key.appendCodePoint(lowercased(text[j])) orelse panic();
+            key.appendCodePoint(lowercased(text[j]));
           }
         } else {
           key.appendBetween(text, start, i);
@@ -776,6 +776,9 @@ offset.
       if (c >= char'A' && c <= char'Z') { c + 32 } else { c }
     }
 
-`shown` writes an ASCII code point as a string.
+`shown` writes an ASCII code point as a string, or `?` for what
+isn't a code point, such as a lone surrogate.
 
-    let shown(c: Int): String { String.fromCodePoint(c) orelse "?" }
+    let shown(c: Int): String {
+      if (c >= 0 && c <= 0x10FFFF && (c < 0xD800 || c > 0xDFFF)) { String.fromCodePoint(c) } else { "?" }
+    }

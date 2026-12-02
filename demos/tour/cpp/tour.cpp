@@ -14,7 +14,6 @@
 
 using temper::core::NullableParam;
 using temper::core::Str;
-using temper::core::TemperBubble;
 using wherewith::Dialect;
 using wherewith::Identifier;
 using wherewith::identifierProblem;
@@ -114,7 +113,7 @@ int main() {
   b->appendInt(9);
   b->appendSafe(") ORDER BY name NULLS LAST LIMIT ");
   b->appendInt(10);
-  auto q = b->build();  // throws TemperBubble if the query is refused
+  auto q = b->build();  // null if the query is refused
 
   // Rendered for Dialect::common(), it's the canonical form, for logs.
   std::cout << "common: " << q->render(Dialect::common(), PlaceholderStyle::question())->sql << "\n";
@@ -309,24 +308,22 @@ int main() {
 
   // snippet: quoting
   // For tools that write SQL text themselves, such as DDL defaults. Each
-  // throws TemperBubble rather than change what it can't write, and a
-  // ...Problem method says why.
-  std::cout << "mysql name: " << Dialect::mysql()->quoteName("my `table`") << "\n";
-  std::cout << "mysql string: " << Dialect::mysql()->quoteString("it's \\ fine") << "\n";
-  std::cout << "postgres string: " << Dialect::postgres()->quoteString("it's \\ fine") << "\n";
+  // gives null rather than change what it can't write, and a ...Problem
+  // method says why.
+  std::cout << "mysql name: " << Dialect::mysql()->quoteName("my `table`").value << "\n";
+  std::cout << "mysql string: " << Dialect::mysql()->quoteString("it's \\ fine").value << "\n";
+  std::cout << "postgres string: " << Dialect::postgres()->quoteString("it's \\ fine").value << "\n";
   std::string longName(64, 'n');
   std::cout << "postgres, 64-byte name: " << problem(Dialect::postgres()->nameProblem(longName)) << "\n";
   std::string withNul("a\0b", 3);
-  try {
-    Dialect::postgres()->quoteString(withNul);
+  if (Dialect::postgres()->quoteString(withNul).has_value) {
     std::cout << "postgres, NUL in a string: quoted\n";
-  } catch (TemperBubble const &) {
+  } else {
     std::cout << "postgres, NUL in a string: refused, " << problem(Dialect::postgres()->stringProblem(withNul)) << "\n";
   }
-  try {
-    Identifier::named(longName);
+  if (Identifier::named(longName)) {
     std::cout << "Identifier, 64 bytes: named\n";
-  } catch (TemperBubble const &) {
+  } else {
     std::cout << "Identifier, 64 bytes: refused, " << problem(identifierProblem(longName)) << "\n";
   }
   // end snippet

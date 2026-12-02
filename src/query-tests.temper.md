@@ -9,7 +9,7 @@ Each dialect's template checks are tested in its own tests file.
 with `?`.
 
     let render(q: Query, d: Dialect, style: PlaceholderStyle): String {
-      do { q.render(d, style).sql } orelse "(fails)"
+      q.render(d, style)?.sql ?? "(fails)"
     }
 
     let qmarks(q: Query): String { render(q, Dialect.sqlite, PlaceholderStyle.question) }
@@ -20,7 +20,7 @@ wrong with it.
     let checkTemplate(d: Dialect, build: fn (QueryBuilder): Void): String {
       let b = new QueryBuilder(d);
       build(b);
-      let built = do { b.build(); true } orelse false;
+      let built = b.build() != null;
       if (built) { "ok" } else { b.templateProblem ?? "fails" }
     }
 
@@ -59,7 +59,7 @@ Whether `s` has `part` anywhere in it.
       for (var i = 0; i < 4; i += 1) {
         assert(paramText(q.params[i]) == "int:${(i + 1).toString()}");
       }
-      let r = q.render(Dialect.sqlite, PlaceholderStyle.dollarNumbered) orelse panic();
+      let r = q.render(Dialect.sqlite, PlaceholderStyle.dollarNumbered) ?? panic();
       assert(r.params.length == 4);
       assert(PlaceholderStyle.dollarNumbered.placeholder(12) == "$12");
     }
@@ -84,7 +84,7 @@ parameters appear.
 formatting; other styles leave `%` alone.
 
     test("percent doubling") {
-      let col = Identifier.named("100%") orelse panic();
+      let col = Identifier.named("100%") ?? panic();
       let q = postgres"SELECT ${col} FROM t WHERE a LIKE 'x%' AND b % 2 = ${1} -- 50%";
       assert(render(q, Dialect.postgres, PlaceholderStyle.percentS) ==
         "SELECT \"100%%\" FROM t WHERE a LIKE 'x%%' AND b %% 2 = %s -- 50%%\n");
@@ -115,8 +115,8 @@ quotes, where a driver looking for names could misread it.
 Names are quoted when rendered, for the query's dialect.
 
     test("names quoted per dialect") {
-      let schema = Identifier.named("my schema") orelse panic();
-      let table = Identifier.named("a\"b`c") orelse panic();
+      let schema = Identifier.named("my schema") ?? panic();
+      let table = Identifier.named("a\"b`c") ?? panic();
       let q = sqlite"SELECT * FROM ${schema}.${table} WHERE x = ${1}";
       assert(render(q, Dialect.sqlite, PlaceholderStyle.question) ==
         "SELECT * FROM \"my schema\".\"a\"\"b`c\" WHERE x = ?");
@@ -134,7 +134,7 @@ Names are quoted when rendered, for the query's dialect.
       b.appendIdentifier(table);
       b.appendSafe(" WHERE x = ");
       b.appendValue(new SqlInt(1.toInt64()));
-      let built = b.build() orelse panic();
+      let built = b.build() ?? panic();
       assert(render(built, Dialect.mysql, PlaceholderStyle.question) ==
         render(my, Dialect.mysql, PlaceholderStyle.question));
     }
@@ -145,13 +145,13 @@ Holes stay their own tokens: rendering adds a space wherever a hole
 would otherwise run into the text beside it.
 
     test("holes stay separate tokens") {
-      let a = Identifier.named("a") orelse panic();
+      let a = Identifier.named("a") ?? panic();
       let q = postgres"SELECT x${1}0, ${a}${a}, -${-1}, ${2}'s', (${3}), [${4}]";
       assert(render(q, Dialect.postgres, PlaceholderStyle.dollarNumbered) ==
         "SELECT x $1 0, \"a\" \"a\", - $2, $3 's', ($4), [$5]");
       assert(render(q, Dialect.postgres, PlaceholderStyle.question) ==
         "SELECT x ? 0, \"a\" \"a\", - ?, ? 's', (?), [?]");
-      let u = Identifier.named("u") orelse panic();
+      let u = Identifier.named("u") ?? panic();
       let pg = postgres"SELECT U&${u}";
       assert(render(pg, Dialect.postgres, PlaceholderStyle.dollarNumbered) == "SELECT U& \"u\"");
     }
@@ -174,7 +174,7 @@ rendered for the dialects it's checked for.
         assert(q.params.length == 2);
         for (let d of allDialects()) {
           for (let style of allStyles()) {
-            let r: RenderedQuery? = q.render(d, style) orelse null;
+            let r: RenderedQuery? = q.render(d, style);
             if (r != null) {
               assert(!contains(r.sql, "zq"));
               assert(r.params.length == 2);
@@ -225,7 +225,7 @@ refuses text the two modes read differently, so a query for either
 renders for both.
 
     test("the MySQL profiles share their queries") {
-      let col = Identifier.named("a`b") orelse panic();
+      let col = Identifier.named("a`b") ?? panic();
       let q = mysql"SELECT ${col}, 'it''s' FROM t WHERE a = ${1}";
       let want = "SELECT `a``b`, 'it''s' FROM t WHERE a = ?";
       assert(render(q, Dialect.mysql, PlaceholderStyle.question) == want);
@@ -235,7 +235,7 @@ renders for both.
       b.appendIdentifier(col);
       b.appendSafe(", 'it''s' FROM t WHERE a = ");
       b.appendInt(1);
-      let nbe = b.build() orelse panic();
+      let nbe = b.build() ?? panic();
       assert(nbe.dialect.name == "mysqlNoBackslashEscapes");
       assert(render(nbe, Dialect.mysql, PlaceholderStyle.question) == want);
       assert(render(nbe, Dialect.mysqlNoBackslashEscapes, PlaceholderStyle.question) == want);
@@ -309,12 +309,12 @@ own parts. Only `Query.unchecked` can put arbitrary text in a query.
     let valueQuery(d: Dialect, value: String): Query {
       let b = new QueryBuilder(d);
       b.appendString(value);
-      b.build() orelse panic()
+      b.build() ?? panic()
     }
 
     test("holes never become text") {
       let evil = "zq' OR 1=1 --";
-      let col = Identifier.named("zq") orelse panic();
+      let col = Identifier.named("zq") ?? panic();
       let inner = postgres"${evil}";
       let tagged = [
         sqlite"SELECT ${col} WHERE a = ${evil} AND b = ${new SqlText(evil)}",
@@ -336,7 +336,7 @@ own parts. Only `Query.unchecked` can put arbitrary text in a query.
         b.appendValue(new SqlText(evil));
         b.appendSafe(", ");
         b.appendQuery(valueQuery(d, evil));
-        assert(partKinds(b.build() orelse panic()) == "text name text param text param text param");
+        assert(partKinds(b.build() ?? panic()) == "text name text param text param text param");
       }
       let text: QueryPart = new QueryText("SELECT 'zq'");
       let raw = Query.unchecked(Dialect.sqlite, [text]);
@@ -361,7 +361,7 @@ params as they were, and consistent.
       assert(paramText(q.params[0]) == "int:1");
       assert(qmarks(q) == "SELECT ?");
       assert(q.dialect.name == "sqlite");
-      let r = q.render(Dialect.sqlite, PlaceholderStyle.dollarNumbered) orelse panic();
+      let r = q.render(Dialect.sqlite, PlaceholderStyle.dollarNumbered) ?? panic();
       assert(r.sql == "SELECT $1");
       assert(r.params.length == 1);
     }
@@ -374,13 +374,13 @@ the checks. Reading it changes nothing, so a template that's only half
 written can still be finished, and narrower targets can still relax a
 check.
 
-    test("templateProblem before build") {
+    test("templateProblem before build") { test =>
       let divided = new QueryBuilder(Dialect.common);
       divided.appendSafe("SELECT a / 2 FROM t");
       let half = "/ without a float operand; databases divide integers differently, at line 1, column 10: SELECT a / 2 FROM t";
       assert(divided.templateProblem == half);
       assert(divided.templateProblem == half);
-      assert(!(do { divided.build(); true } orelse false));
+      assert(divided.build() == null);
       assert(divided.templateProblem == half);
 
       // Half written: a problem now, gone once it's finished.
@@ -393,15 +393,15 @@ check.
       assert(b.templateProblem != null);
       b.appendSafe(")");
       assert(b.templateProblem == null);
-      let q = b.build() orelse panic();
+      let q = b.build() ?? panic();
       assert(qmarks(q) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?)");
       assert(b.templateProblem == null);
       // The query keeps the builder's parse, which more text can't
       // change, and only a passed check makes a query.
       b.appendSafe(" ORDER BY name");
-      assert(qmarks(b.build() orelse panic()) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?) ORDER BY \"name\"");
+      assert(qmarks(b.build() ?? panic()) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?) ORDER BY \"name\"");
       assert(qmarks(q) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?)");
-      assert(!(do { Query.checked(new CommonCheck(q.parts, q.targets, null, "no")); true } orelse false));
+      test.assertPanics { Query.checked(new CommonCheck(q.parts, q.targets, null, "no")); }
 
       // A null value at = is a check, so it shows before build too.
       let nulled = new QueryBuilder(Dialect.common);
@@ -415,7 +415,7 @@ check.
       inner.appendSafe("SELECT user_id FROM orders LIMIT 5");
       let outer = new QueryBuilder(Dialect.common);
       outer.appendSafe("SELECT name FROM users WHERE id IN (");
-      outer.appendQuery(inner.build() orelse panic());
+      outer.appendQuery(inner.build() ?? panic());
       outer.appendSafe(")");
       assert(outer.templateProblem ==
         "LIMIT in an IN subquery; MySQL refuses it, at line 1, column 37:  users WHERE id IN (${holeMark})");
@@ -426,7 +426,7 @@ check.
       assert(path.templateProblem != null);
       path.targets = [Dialect.postgres, Dialect.sqlite];
       assert(path.templateProblem == null);
-      assert(render(path.build() orelse panic(), Dialect.postgres, PlaceholderStyle.question) == "SELECT 'C:\\temp' AS \"p\"");
+      assert(render(path.build() ?? panic(), Dialect.postgres, PlaceholderStyle.question) == "SELECT 'C:\\temp' AS \"p\"");
 
       // A template that ends in a quote, for a database or common.
       let open = new QueryBuilder(Dialect.postgres);
@@ -446,7 +446,7 @@ check.
         assert(noted.templateProblem == null);
         noted.appendSafe(" ? two");
         assert(noted.templateProblem == null);
-        assert(contains(qmarks(noted.build() orelse panic()), "SELECT 1 AS "));
+        assert(contains(qmarks(noted.build() ?? panic()), "SELECT 1 AS "));
       }
 
       // Lexing problems stay, as before.
@@ -474,7 +474,7 @@ check.
         "ORDER BY "dueDate" NULLS LAST
         "LIMIT ${20} OFFSET ${40}
       ;
-      let r = q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
+      let r = q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) ?? panic();
       // end snippet
       assert(r.sql == "SELECT \"title\", \"dueDate\" FROM \"tasks\" WHERE \"title\" LIKE (CAST($1 AS TEXT) || '%') ESCAPE '!' ORDER BY \"dueDate\" LIMIT $2 OFFSET $3");
       assert(r.params.length == 3);
@@ -502,11 +502,11 @@ anything else.
 can't.
 
     let quotedString(d: Dialect, s: String): String {
-      d.quoteString(s) orelse "refused: ${d.stringProblem(s) ?? ""}"
+      d.quoteString(s) ?? "refused: ${d.stringProblem(s) ?? ""}"
     }
 
     let quotedName(d: Dialect, s: String): String {
-      d.quoteName(s) orelse "refused: ${d.nameProblem(s) ?? ""}"
+      d.quoteName(s) ?? "refused: ${d.nameProblem(s) ?? ""}"
     }
 
 `withHole` builds a template for a dialect, as its tag would: `before`,
@@ -519,7 +519,7 @@ value is always the query's one parameter.
       b.appendSafe(before);
       b.appendString(value);
       b.appendSafe(after);
-      let q: Query? = b.build() orelse null;
+      let q: Query? = b.build();
       if (q != null) {
         if (q.params.length != 1 || paramText(q.params[0]) != "text:${value}") { panic(); }
         let style = if (d.name == "postgres" || d.name == "duckdb") {

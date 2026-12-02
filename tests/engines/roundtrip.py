@@ -413,10 +413,7 @@ def check_strings(e: Engine, inputs: list[str], label: str = "strings") -> None:
     for s in inputs:
         count(label)
         problem = d.string_problem(s)
-        try:
-            q = d.quote_string(s)
-        except Exception:  # noqa: BLE001 (Temper's bubble)
-            q = None
+        q = d.quote_string(s)
         if (q is None) != (problem is not None):
             fail(label, f"quoteString and stringProblem disagree for {short(s)}")
         if e.rejects_string(s):
@@ -467,10 +464,7 @@ def check_names(e: Engine, inputs: list[str]) -> None:
     first = e.styles()[0]
     for n in inputs:
         count("names")
-        try:
-            qn = d.quote_name(n)
-        except Exception:  # noqa: BLE001
-            qn = None
+        qn = d.quote_name(n)
         if (qn is None) != (d.name_problem(n) is not None):
             fail("names", f"quoteName and nameProblem disagree for {short(n)}")
         if e.rejects_name(n):
@@ -629,16 +623,15 @@ def check_nesting(e: Engine) -> None:
         for q, want in e.nesting_cases():
             for st in e.styles():
                 count("nesting")
-                try:
-                    r = q.render(d, st.style)
-                except Exception as err:  # noqa: BLE001
+                r = q.render(d, st.style)
+                if r is None:
                     sql = q.render(d, ww.PlaceholderStyle.question).sql
                     marker = {ww.PlaceholderStyle.colon_named: ":", ww.PlaceholderStyle.at_named: "@"}.get(st.style)
                     if marker and marker in sql:
                         # Named styles refuse text holding their marker.
                         count("nesting refused by design")
                     else:
-                        fail("nesting", f"{st.name}: rendering {sql!r} failed: {describe(err)}")
+                        fail("nesting", f"{st.name}: rendering {sql!r} failed: {q.render_problem(d, st.style)}")
                     continue
                 try:
                     got = st.run(r)
@@ -689,9 +682,8 @@ def check_random_templates(e: Engine, strings: list[str], seed: int, n: int) -> 
                 want.append(i)
             if rng.random() < 0.4:
                 b.append_safe(e.random_alias(rng, ok_names))
-        try:
-            q = b.build()
-        except Exception:  # noqa: BLE001
+        q = b.build()
+        if q is None:
             # Only an alias or comment the engine's syntax rules out,
             # such as an unclosed nested comment, or one the lexer
             # refuses by design, such as a quote in a DuckDB block
@@ -699,9 +691,8 @@ def check_random_templates(e: Engine, strings: list[str], seed: int, n: int) -> 
             count("random templates skipped")
             continue
         st = rng.choice(styles)
-        try:
-            r = q.render(d, st.style)
-        except Exception:  # noqa: BLE001
+        r = q.render(d, st.style)
+        if r is None:
             # Named styles fail if their marker is in the text.
             st = styles[0]
             r = q.render(d, st.style)

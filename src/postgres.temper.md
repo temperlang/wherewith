@@ -20,7 +20,7 @@ template with PostgreSQL's lexing rules:
 
 ```temper inert
 let q = postgres"SELECT id FROM t WHERE tags::text LIKE ${"a%"}";
-let r = q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
+let r = q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) ?? panic();
 r.sql; // SELECT id FROM t WHERE tags::text LIKE $1
 ```
 

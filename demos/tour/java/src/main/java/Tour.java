@@ -292,23 +292,21 @@ public class Tour {
 
         // snippet: quoting
         // For tools that write SQL text themselves, such as DDL defaults.
-        // Each throws RuntimeException rather than change what it can't
-        // write, and a ...Problem method says why.
+        // Each gives null rather than change what it can't write, and a
+        // ...Problem method says why.
         System.out.println("mysql name: " + Dialect.getMysql().quoteName("my `table`"));
         System.out.println("mysql string: " + Dialect.getMysql().quoteString("it's \\ fine"));
         System.out.println("postgres string: " + Dialect.getPostgres().quoteString("it's \\ fine"));
         String longName = "n".repeat(64);
         System.out.println("postgres, 64-byte name: " + Dialect.getPostgres().nameProblem(longName));
-        try {
-            Dialect.getPostgres().quoteString("a\0b");
+        if (Dialect.getPostgres().quoteString("a\0b") != null) {
             System.out.println("postgres, NUL in a string: quoted");
-        } catch (RuntimeException e) {
+        } else {
             System.out.println("postgres, NUL in a string: refused, " + Dialect.getPostgres().stringProblem("a\0b"));
         }
-        try {
-            Identifier.named(longName);
+        if (Identifier.named(longName) != null) {
             System.out.println("Identifier, 64 bytes: named");
-        } catch (RuntimeException e) {
+        } else {
             System.out.println("Identifier, 64 bytes: refused, " + identifierProblem(longName));
         }
         // end snippet

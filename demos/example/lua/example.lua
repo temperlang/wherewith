@@ -32,5 +32,5 @@ print("params: " .. #r.params)
 -- What databases would read differently is refused, with its place.
 local bad = QueryBuilder(Dialect.common)
 bad:appendSafe("SELECT title, dueDate FROM tasks")
-print("refused: " .. bad.templateProblem) -- and bad:build() raises an error
+print("refused: " .. bad.templateProblem) -- and bad:build() gives null
 -- end snippet
