@@ -736,6 +736,10 @@ must be one, alone in the parentheses.
         if (pos + ahead < tokens.length) { tokens[pos + ahead] } else { null }
       }
 
+`advance` steps past the next token and gives it, which callers that
+have already peeked at it don't need.
+
+      @ignoredResult
       public advance(): CommonToken {
         let t = lexer.tokens[pos];
         pos += 1;
