@@ -149,7 +149,7 @@ the other.
 `whole` reads the whole template as one statement.
 
       public whole(): CommonStatement? {
-        let s = statement() ?? return null;
+        let s = statement()?;
         let t = p.peek();
         if (t != null) {
           if (p.isSymbol(t, char')')) { p.report("unmatched )", t); }
@@ -160,7 +160,7 @@ the other.
       }
 
       private statement(): CommonStatement? {
-        let t = p.need("expected a statement") ?? return null;
+        let t = p.need("expected a statement")?;
         if (t.kind == tokenQueryStart) { return nested(); }
         if (p.isKeyword(t, "select")) { return select(); }
         if (p.isKeyword(t, "insert")) { return insert(); }
@@ -175,7 +175,7 @@ subquery, or after `INSERT`, it must be a `SELECT`.
 
       private nested(): CommonStatement? {
         let start = p.advance();
-        let s = statement() ?? return null;
+        let s = statement()?;
         ends(start) || return null;
         s
       }
@@ -186,7 +186,7 @@ subquery, or after `INSERT`, it must be a `SELECT`.
           p.report("nested query isn't a SELECT", start);
           return null
         }
-        let s = select() ?? return null;
+        let s = select()?;
         ends(start) || return null;
         s
       }
@@ -210,7 +210,7 @@ subquery, or after `INSERT`, it must be a `SELECT`.
         let items = new ListBuilder<SelectItem>();
         var depth = 0;
         while (true) {
-          let item = selectItem() ?? return null;
+          let item = selectItem()?;
           items.add(item);
           depth = larger(depth, exprDepth(item.expr));
           if (!p.isSymbol(p.peek(), char',')) { break; }
@@ -220,7 +220,7 @@ subquery, or after `INSERT`, it must be a `SELECT`.
         let joins = new ListBuilder<CommonJoin>();
         if (p.isKeyword(p.peek(), "from")) {
           p.advance();
-          let first = fromSource() ?? return null;
+          let first = fromSource()?;
           source = first;
           depth = larger(depth, sourceDepth(first));
           var more = true;
@@ -250,17 +250,17 @@ subquery, or after `INSERT`, it must be a `SELECT`.
         }
         let hasFrom = source != null;
         var filter: CommonExpr? = null;
-        if (clause("where", "WHERE", hasFrom) ?? return null) {
-          let e = p.expression() ?? return null;
+        if (clause("where", "WHERE", hasFrom)?) {
+          let e = p.expression()?;
           filter = e;
           depth = larger(depth, e.depth);
         }
         let groups = new ListBuilder<CommonExpr>();
         var having: CommonExpr? = null;
-        if (clause("group", "GROUP BY", hasFrom) ?? return null) {
+        if (clause("group", "GROUP BY", hasFrom)?) {
           expectKeyword("by") || return null;
           while (true) {
-            let e = p.expression() ?? return null;
+            let e = p.expression()?;
             groups.add(e);
             depth = larger(depth, e.depth);
             if (!p.isSymbol(p.peek(), char',')) { break; }
@@ -268,7 +268,7 @@ subquery, or after `INSERT`, it must be a `SELECT`.
           }
           if (p.isKeyword(p.peek(), "having")) {
             p.advance();
-            let e = p.expression() ?? return null;
+            let e = p.expression()?;
             having = e;
             depth = larger(depth, e.depth);
           }
@@ -277,10 +277,10 @@ subquery, or after `INSERT`, it must be a `SELECT`.
           return null
         }
         let orders = new ListBuilder<OrderItem>();
-        if (clause("order", "ORDER BY", hasFrom) ?? return null) {
+        if (clause("order", "ORDER BY", hasFrom)?) {
           expectKeyword("by") || return null;
           while (true) {
-            let o = orderItem() ?? return null;
+            let o = orderItem()?;
             orders.add(o);
             depth = larger(depth, o.expr.depth);
             if (!p.isSymbol(p.peek(), char',')) { break; }
@@ -288,9 +288,9 @@ subquery, or after `INSERT`, it must be a `SELECT`.
           }
         }
         var limit: CommonExpr? = null;
-        if (clause("limit", "LIMIT", hasFrom) ?? return null) { limit = count("LIMIT") ?? return null; }
+        if (clause("limit", "LIMIT", hasFrom)?) { limit = count("LIMIT")?; }
         var offset: CommonExpr? = null;
-        if (clause("offset", "OFFSET", hasFrom) ?? return null) { offset = count("OFFSET") ?? return null; }
+        if (clause("offset", "OFFSET", hasFrom)?) { offset = count("OFFSET")?; }
         new SelectStatement(
           at, depth + 1, distinct, items.toList(), source, joins.toList(), filter, groups.toList(),
           having, orders.toList(), limit, offset,
@@ -312,24 +312,24 @@ without `FROM`.
       }
 
       private selectItem(): SelectItem? {
-        let t = p.need("expected an expression") ?? return null;
+        let t = p.need("expected an expression")?;
         if (p.isSymbol(t, char'*')) {
           p.advance();
           return new SelectItem(t, null, null, null);
         }
         if (nameish(t) && p.isSymbol(p.peekAt(1), char'.') && p.isSymbol(p.peekAt(2), char'*')) {
-          let table = p.name() ?? return null;
+          let table = p.name()?;
           p.advance();
           p.advance();
           return new SelectItem(t, null, table, null);
         }
-        let e = p.expression() ?? return null;
+        let e = p.expression()?;
         var alias: CommonName? = null;
         if (p.isKeyword(p.peek(), "as")) {
           p.advance();
-          alias = p.name() ?? return null;
+          alias = p.name()?;
         } else if (nameish(p.peek())) {
-          alias = p.name() ?? return null;
+          alias = p.name()?;
         }
         new SelectItem(t, e, null, alias)
       }
@@ -337,14 +337,14 @@ without `FROM`.
 A table or a subquery, with its alias.
 
       private fromSource(): CommonSource? {
-        let t = p.need("expected a table") ?? return null;
+        let t = p.need("expected a table")?;
         if (p.isSymbol(t, char'(')) {
           p.advance();
           if (!p.startsQuery(p.peek())) {
             p.report("expected SELECT or a nested query", p.peek());
             return null
           }
-          let query = p.subquery() ?? return null;
+          let query = p.subquery()?;
           let alias = sourceAlias();
           if (alias == null) {
             p.report("a subquery in FROM needs an alias", t);
@@ -352,7 +352,7 @@ A table or a subquery, with its alias.
           }
           return new QuerySource(t, query, alias);
         }
-        let table = tableName() ?? return null;
+        let table = tableName()?;
         let alias = sourceAlias();
         if (p.problem != null) { return null }
         new TableSource(t, table, alias)
@@ -367,10 +367,10 @@ A table or a subquery, with its alias.
       }
 
       private tableName(): TableName? {
-        let first = p.name() ?? return null;
+        let first = p.name()?;
         if (!p.isSymbol(p.peek(), char'.')) { return new TableName(null, first); }
         p.advance();
-        let second = p.name() ?? return null;
+        let second = p.name()?;
         let dot = p.peek();
         if (p.isSymbol(dot, char'.')) {
           p.report("name with more than two parts", dot);
@@ -406,7 +406,7 @@ A join, if one is next.
           return null;
         }
         expectKeyword("join") || return null;
-        let source = fromSource() ?? return null;
+        let source = fromSource()?;
         var condition: CommonExpr? = null;
         if (kind == joinCross) {
           let on = p.peek();
@@ -416,13 +416,13 @@ A join, if one is next.
           }
         } else {
           expectKeyword("on") || return null;
-          condition = p.expression() ?? return null;
+          condition = p.expression()?;
         }
         new CommonJoin(t, kind, source, condition)
       }
 
       private orderItem(): OrderItem? {
-        let e = p.expression() ?? return null;
+        let e = p.expression()?;
         let t = p.peek();
         var descending = false;
         if (p.isKeyword(t, "asc")) {
@@ -453,7 +453,7 @@ A join, if one is next.
 `count` reads a `LIMIT` or `OFFSET` count: an integer, or a value.
 
       private count(clause: String): CommonExpr? {
-        let t = p.need("${clause} takes an integer or a value") ?? return null;
+        let t = p.need("${clause} takes an integer or a value")?;
         if (t.kind == tokenInteger) {
           p.advance();
           return new LiteralExpr(t, 1, literalInteger);
@@ -476,11 +476,11 @@ A join, if one is next.
       private insert(): CommonStatement? {
         let at = p.advance();
         expectKeyword("into") || return null;
-        let table = tableName() ?? return null;
+        let table = tableName()?;
         p.expectSymbol(char'(') || return null;
         let columns = new ListBuilder<CommonName>();
         while (true) {
-          columns.add(p.name() ?? return null);
+          columns.add(p.name()?);
           if (!p.isSymbol(p.peek(), char',')) { break; }
           p.advance();
         }
@@ -496,7 +496,7 @@ A join, if one is next.
             p.expectSymbol(char'(') || return null;
             let row = new ListBuilder<CommonExpr>();
             while (true) {
-              let e = p.expression() ?? return null;
+              let e = p.expression()?;
               row.add(e);
               depth = larger(depth, e.depth);
               if (!p.isSymbol(p.peek(), char',')) { break; }
@@ -512,7 +512,7 @@ A join, if one is next.
             p.advance();
           }
         } else if (p.isKeyword(t, "select") || (t != null && t.kind == tokenQueryStart)) {
-          let q = if (p.isKeyword(t, "select")) { (select() ?? return null) } else { (nestedSelect() ?? return null) };
+          let q = if (p.isKeyword(t, "select")) { select()? } else { nestedSelect()? };
           query = q;
           depth = q.depth;
         } else if (p.isSymbol(t, char'(') && p.startsQuery(p.peekAt(1))) {
@@ -527,20 +527,20 @@ A join, if one is next.
 
       private update(): CommonStatement? {
         let at = p.advance();
-        let table = tableName() ?? return null;
+        let table = tableName()?;
         expectKeyword("set") || return null;
         let columns = new ListBuilder<CommonName>();
         let values = new ListBuilder<CommonExpr>();
         var depth = 0;
         while (true) {
-          columns.add(p.name() ?? return null);
+          columns.add(p.name()?);
           let dot = p.peek();
           if (p.isSymbol(dot, char'.')) {
             p.report("SET takes a column without its table", dot);
             return null
           }
           p.expectSymbol(char'=') || return null;
-          let e = p.expression() ?? return null;
+          let e = p.expression()?;
           values.add(e);
           depth = larger(depth, e.depth);
           if (!p.isSymbol(p.peek(), char',')) { break; }
@@ -554,7 +554,7 @@ A join, if one is next.
       private deleteFrom(): CommonStatement? {
         let at = p.advance();
         expectKeyword("from") || return null;
-        let table = tableName() ?? return null;
+        let table = tableName()?;
         let filter = where();
         if (p.problem != null) { return null }
         new DeleteStatement(at, exprDepth(filter) + 1, table, filter)
@@ -763,7 +763,7 @@ the query it's in. `inSubquery` adds what `IN` refuses.
 
       public subquery(s: SelectStatement): Int? {
         c.subqueries += 1;
-        let kind = scoped(s) ?? return null;
+        let kind = scoped(s)?;
         c.subqueries -= 1;
         kind
       }
@@ -771,7 +771,7 @@ the query it's in. `inSubquery` adds what `IN` refuses.
       private scoped(s: SelectStatement): Int? {
         let saved = c.aggregates;
         c.aggregates = 0;
-        let kind = select(s) ?? return null;
+        let kind = select(s)?;
         c.aggregates = saved;
         kind
       }
@@ -795,7 +795,7 @@ the query it's in. `inSubquery` adds what `IN` refuses.
           let item = items[i];
           let e = item.expr;
           if (e != null) {
-            let k = c.check(e) ?? return null;
+            let k = c.check(e)?;
             if (items.length == 1) { kind = k; }
           } else if (item.table == null && i > 0 && mysql()) {
             c.fail("* after other items; MySQL refuses it; put it first or write t.*", item.at) || return null;
@@ -803,17 +803,17 @@ the query it's in. `inSubquery` adds what `IN` refuses.
         }
         sources(s) || return null;
         let filter = s.filter;
-        if (filter != null) { c.condition((c.check(filter) ?? return null), filter) || return null; }
+        if (filter != null) { c.condition(c.check(filter)?, filter) || return null; }
         let groups = s.groups;
         for (let g of groups) {
-          c.check(g) ?? return null;
+          c.check(g)?;
           constant(g, "GROUP BY") || return null;
         }
         let having = s.having;
-        if (having != null) { c.condition((c.check(having) ?? return null), having) || return null; }
+        if (having != null) { c.condition(c.check(having)?, having) || return null; }
         let orders = s.orders;
         for (let o of orders) {
-          c.check(o.expr) ?? return null;
+          c.check(o.expr)?;
           constant(o.expr, "ORDER BY") || return null;
         }
         count(s.limit, "LIMIT") || return null;

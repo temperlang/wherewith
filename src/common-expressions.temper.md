@@ -272,7 +272,7 @@ same tokens.
 `parseExpression` reads the whole template as one expression.
 
       public parseExpression(): CommonExpr? {
-        let e = expression() ?? return null;
+        let e = expression()?;
         let t = peek();
         if (t != null) {
           if (isSymbol(t, char')')) { report("unmatched )", t); }
@@ -290,20 +290,20 @@ same tokens.
 
       public expression(): CommonExpr? {
         enter() || return null;
-        let e = disjunction() ?? return null;
+        let e = disjunction()?;
         nesting -= 1;
         e
       }
 
       private disjunction(): CommonExpr? {
-        let first = conjunction() ?? return null;
+        let first = conjunction()?;
         if (!isKeyword(peek(), "or")) { return first; }
         let at = advance();
         let operands = new ListBuilder<CommonExpr>();
         operands.add(first);
         var depth = first.depth;
         while (true) {
-          let next = conjunction() ?? return null;
+          let next = conjunction()?;
           operands.add(next);
           depth = larger(depth, next.depth);
           if (!isKeyword(peek(), "or")) { break; }
@@ -313,14 +313,14 @@ same tokens.
       }
 
       private conjunction(): CommonExpr? {
-        let first = negation() ?? return null;
+        let first = negation()?;
         if (!isKeyword(peek(), "and")) { return first; }
         let at = advance();
         let operands = new ListBuilder<CommonExpr>();
         operands.add(first);
         var depth = first.depth;
         while (true) {
-          let next = negation() ?? return null;
+          let next = negation()?;
           operands.add(next);
           depth = larger(depth, next.depth);
           if (!isKeyword(peek(), "and")) { break; }
@@ -333,7 +333,7 @@ same tokens.
         if (!isKeyword(peek(), "not")) { return predicate(); }
         let at = advance();
         enter() || return null;
-        let operand = negation() ?? return null;
+        let operand = negation()?;
         nesting -= 1;
         deep(new UnaryExpr(at, operand.depth + 1, opNot, operand))
       }
@@ -341,14 +341,14 @@ same tokens.
 A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
 
       private predicate(): CommonExpr? {
-        let left = concatenation() ?? return null;
+        let left = concatenation()?;
         if (peek() == null) { return left; }
         let t = lexer.tokens[pos];
         let op = comparison(t);
         var e = left;
         if (op >= opEq && op <= opGe) {
           advance();
-          let right = concatenation() ?? return null;
+          let right = concatenation()?;
           e = new BinaryExpr(t, larger(left.depth, right.depth) + 1, op, left, right);
         } else if (isKeyword(t, "is")) {
           advance();
@@ -366,18 +366,18 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
           let word = peek();
           if (isKeyword(word, "in")) {
             advance();
-            e = inPredicate(t, left, negated) ?? return null;
+            e = inPredicate(t, left, negated)?;
           } else if (isKeyword(word, "between")) {
             advance();
-            let low = concatenation() ?? return null;
+            let low = concatenation()?;
             if (!isKeyword(peek(), "and")) { report("expected AND", peek()); return null }
             advance();
-            let high = concatenation() ?? return null;
+            let high = concatenation()?;
             let depth = larger(left.depth, larger(low.depth, high.depth)) + 1;
             e = new BetweenExpr(t, depth, left, negated, low, high);
           } else if (isKeyword(word, "like")) {
             advance();
-            let pattern = concatenation() ?? return null;
+            let pattern = concatenation()?;
             var escape: CommonToken? = null;
             if (isKeyword(peek(), "escape")) {
               advance();
@@ -403,13 +403,13 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
       private inPredicate(at: CommonToken, left: CommonExpr, negated: Boolean): CommonExpr? {
         expectSymbol(char'(') || return null;
         if (startsQuery(peek())) {
-          let query = subquery() ?? return null;
+          let query = subquery()?;
           return new InQueryExpr(at, larger(left.depth, query.depth) + 1, left, negated, query);
         }
         let items = new ListBuilder<CommonExpr>();
         var depth = left.depth;
         while (true) {
-          let item = expression() ?? return null;
+          let item = expression()?;
           items.add(item);
           depth = larger(depth, item.depth);
           if (!isSymbol(peek(), char',')) { break; }
@@ -422,7 +422,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
 `||` chains, refusing an arithmetic operand outside parentheses.
 
       private concatenation(): CommonExpr? {
-        let first = sum() ?? return null;
+        let first = sum()?;
         if (comparison(peek()) != opConcat) { return first; }
         let at = advance();
         tightBeside() || return null;
@@ -430,7 +430,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         operands.add(first);
         var depth = first.depth;
         while (true) {
-          let next = sum() ?? return null;
+          let next = sum()?;
           tightBeside() || return null;
           operands.add(next);
           depth = larger(depth, next.depth);
@@ -450,14 +450,14 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
       }
 
       private sum(): CommonExpr? {
-        var e = product() ?? return null;
+        var e = product()?;
         var bare = bareAt;
         while (true) {
           let op = comparison(peek());
           if (op != opAdd && op != opSub) { break; }
           let t = advance();
-          let right = product() ?? return null;
-          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right)) ?? return null;
+          let right = product()?;
+          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right))?;
           bare = t;
         }
         bareAt = bare;
@@ -465,14 +465,14 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
       }
 
       private product(): CommonExpr? {
-        var e = unary() ?? return null;
+        var e = unary()?;
         var bare: CommonToken? = null;
         while (true) {
           let op = comparison(peek());
           if (op != opMul && op != opDiv && op != opMod) { break; }
           let t = advance();
-          let right = unary() ?? return null;
-          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right)) ?? return null;
+          let right = unary()?;
+          e = deep(new BinaryExpr(t, larger(e.depth, right.depth) + 1, op, e, right))?;
           bare = t;
         }
         bareAt = bare;
@@ -484,13 +484,13 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         if (op != opSub && op != opAdd) { return primary(); }
         let t = advance();
         enter() || return null;
-        let operand = unary() ?? return null;
+        let operand = unary()?;
         nesting -= 1;
         deep(new UnaryExpr(t, operand.depth + 1, if (op == opSub) { opNeg } else { opPos }, operand))
       }
 
       private primary(): CommonExpr? {
-        let t = need("expected an expression") ?? return null;
+        let t = need("expected an expression")?;
         let kind = t.kind;
         if (kind == tokenInteger || kind == tokenDecimal || kind == tokenString) {
           advance();
@@ -519,7 +519,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
         if (isSymbol(t, char'(')) {
           advance();
           if (startsQuery(peek())) { return subquery(); }
-          let e = expression() ?? return null;
+          let e = expression()?;
           expectSymbol(char')') || return null;
           return e;
         }
@@ -543,7 +543,7 @@ A predicate: at most one comparison, `IS`, `IN`, `BETWEEN`, or `LIKE`.
             expectSymbol(char'(') || return null;
             let inner = peek();
             if (!startsQuery(inner)) { report("expected SELECT or a nested query", inner); return null }
-            let query = subquery() ?? return null;
+            let query = subquery()?;
             return deep(new ExistsExpr(t, query.depth + 1, query));
           }
           if (word == "not") {
@@ -563,10 +563,10 @@ A subquery, just after its `(`: a `SELECT`, or a nested query, which
 must be one, alone in the parentheses.
 
       public subquery(): SubqueryExpr? {
-        let t = need("expected SELECT or a nested query") ?? return null;
+        let t = need("expected SELECT or a nested query")?;
         enter() || return null;
         let statements = new StatementParser(this);
-        let query = if (t.kind == tokenQueryStart) { (statements.nestedSelect() ?? return null) } else { (statements.select() ?? return null) };
+        let query = if (t.kind == tokenQueryStart) { statements.nestedSelect()? } else { statements.select()? };
         nesting -= 1;
         let close = peek();
         if (!isSymbol(close, char')')) {
@@ -588,17 +588,17 @@ must be one, alone in the parentheses.
       }
 
       private column(): CommonExpr? {
-        let first = name() ?? return null;
+        let first = name()?;
         if (!isSymbol(peek(), char'.')) { return new ColumnExpr(first.token, 1, null, first); }
         advance();
-        let second = name() ?? return null;
+        let second = name()?;
         let dot = peek();
         if (isSymbol(dot, char'.')) { report("name with more than two parts", dot); return null }
         new ColumnExpr(first.token, 1, first, second)
       }
 
       public name(): CommonName? {
-        let t = need("expected a name") ?? return null;
+        let t = need("expected a name")?;
         let kind = t.kind;
         if (kind != tokenName && kind != tokenQuotedName && kind != tokenWord && kind != tokenNameHole) {
           let message = if (kind == tokenValueHole) {
@@ -642,7 +642,7 @@ must be one, alone in the parentheses.
         var depth = 0;
         if (!isSymbol(peek(), char')')) {
           while (true) {
-            let arg = expression() ?? return null;
+            let arg = expression()?;
             args.add(arg);
             depth = larger(depth, arg.depth);
             if (!isSymbol(peek(), char',')) { break; }
@@ -663,7 +663,7 @@ must be one, alone in the parentheses.
         var depth = 0;
         var subject: CommonExpr? = null;
         if (!isKeyword(peek(), "when")) {
-          let s = expression() ?? return null;
+          let s = expression()?;
           subject = s;
           depth = s.depth;
         }
@@ -672,10 +672,10 @@ must be one, alone in the parentheses.
         let thens = new ListBuilder<CommonExpr>();
         while (isKeyword(peek(), "when")) {
           advance();
-          let w = expression() ?? return null;
+          let w = expression()?;
           if (!isKeyword(peek(), "then")) { report("expected THEN", peek()); return null }
           advance();
-          let r = expression() ?? return null;
+          let r = expression()?;
           whens.add(w);
           thens.add(r);
           depth = larger(depth, larger(w.depth, r.depth));
@@ -683,7 +683,7 @@ must be one, alone in the parentheses.
         var otherwise: CommonExpr? = null;
         if (isKeyword(peek(), "else")) {
           advance();
-          let o = expression() ?? return null;
+          let o = expression()?;
           otherwise = o;
           depth = larger(depth, o.depth);
         }
@@ -695,7 +695,7 @@ must be one, alone in the parentheses.
       private castExpr(): CommonExpr? {
         let t = advance();
         expectSymbol(char'(') || return null;
-        let operand = expression() ?? return null;
+        let operand = expression()?;
         if (!isKeyword(peek(), "as")) { report("expected AS", peek()); return null }
         advance();
         let named = peek();
@@ -1024,14 +1024,14 @@ need.
               kindBoolean
             }
           };
-          is ValueExpr -> value(e) ?? return null;
-          is SubqueryExpr -> new StatementChecker(this).single(e.query) ?? return null;
+          is ValueExpr -> value(e)?;
+          is SubqueryExpr -> new StatementChecker(this).single(e.query)?;
           is ExistsExpr -> do {
-            new StatementChecker(this).subquery(e.query.query) ?? return null;
+            new StatementChecker(this).subquery(e.query.query)?;
             kindBoolean
           };
           is UnaryExpr -> do {
-            let k = check(e.operand) ?? return null;
+            let k = check(e.operand)?;
             if (e.op == opNot) {
               condition(k, e.operand) || return null;
               kindBoolean
@@ -1041,39 +1041,39 @@ need.
               if (k == kindInteger || k == kindFloat) { k } else { kindUnknown }
             }
           };
-          is BinaryExpr -> binary(e) ?? return null;
-          is ChainExpr -> chain(e) ?? return null;
+          is BinaryExpr -> binary(e)?;
+          is ChainExpr -> chain(e)?;
           is IsNullExpr -> do {
-            check(e.operand) ?? return null;
+            check(e.operand)?;
             kindBoolean
           };
           is InListExpr -> do {
-            let k = check(e.operand) ?? return null;
+            let k = check(e.operand)?;
             let items = e.items;
             for (let item of items) {
               if (isLiteral(item, literalNull)) { fail("NULL in an IN list never matches; use IS NULL", item.at) || return null; }
               if (isNullValue(item)) { fail("a null value in an IN list never matches; use IS NULL", item.at) || return null; }
-              compare(k, (check(item) ?? return null), item.at) || return null;
+              compare(k, check(item)?, item.at) || return null;
             }
             kindBoolean
           };
           is InQueryExpr -> do {
-            let k = check(e.operand) ?? return null;
+            let k = check(e.operand)?;
             let query = e.query;
-            compare(k, (check(query) ?? return null), query.at) || return null;
+            compare(k, check(query)?, query.at) || return null;
             new StatementChecker(this).inSubquery(query.query) || return null;
             kindBoolean
           };
           is BetweenExpr -> do {
-            let k = check(e.operand) ?? return null;
-            compare(k, (check(e.low) ?? return null), e.low.at) || return null;
-            compare(k, (check(e.high) ?? return null), e.high.at) || return null;
+            let k = check(e.operand)?;
+            compare(k, check(e.low)?, e.low.at) || return null;
+            compare(k, check(e.high)?, e.high.at) || return null;
             kindBoolean
           };
-          is LikeExpr -> like(e) ?? return null;
-          is CaseExpr -> caseKind(e) ?? return null;
-          is CastExpr -> cast(e) ?? return null;
-          is CallExpr -> call(e) ?? return null;
+          is LikeExpr -> like(e)?;
+          is CaseExpr -> caseKind(e)?;
+          is CastExpr -> cast(e)?;
+          is CallExpr -> call(e)?;
           else -> kindUnknown;
         }
       }
@@ -1140,8 +1140,8 @@ Comparisons and arithmetic.
 
       private binary(e: BinaryExpr): Int? {
         let op = e.op;
-        let left = check(e.left) ?? return null;
-        let right = check(e.right) ?? return null;
+        let left = check(e.left)?;
+        let right = check(e.right)?;
         if (op >= opEq && op <= opGe) {
           if (isLiteral(e.left, literalNull) || isLiteral(e.right, literalNull)) {
             let shown = lexer.tokenText(e.at);
@@ -1187,7 +1187,7 @@ Comparisons and arithmetic.
       private chain(e: ChainExpr): Int? {
         let operands = e.operands;
         for (let operand of operands) {
-          let k = check(operand) ?? return null;
+          let k = check(operand)?;
           if (e.op != opConcat) {
             condition(k, operand) || return null;
           } else if (k == kindBoolean && varies(ruleBooleanText)) {
@@ -1200,8 +1200,8 @@ Comparisons and arithmetic.
       }
 
       private like(e: LikeExpr): Int? {
-        textual((check(e.operand) ?? return null), e.operand, "LIKE") || return null;
-        textual((check(e.pattern) ?? return null), e.pattern, "LIKE") || return null;
+        textual(check(e.operand)?, e.operand, "LIKE") || return null;
+        textual(check(e.pattern)?, e.pattern, "LIKE") || return null;
         let pattern = e.pattern;
         let escape = e.escape;
         let literal: String? = if (pattern is LiteralExpr && pattern.literal == literalString) {
@@ -1250,7 +1250,7 @@ a literal or a value.
 
       private caseKind(e: CaseExpr): Int? {
         let subject = e.subject;
-        let subjectKind = if (subject != null) { (check(subject) ?? return null) } else { kindUnknown };
+        let subjectKind = if (subject != null) { check(subject)? } else { kindUnknown };
         let whens = e.whens;
         let thens = e.thens;
         let kinds = new ListBuilder<Int>();
@@ -1260,23 +1260,23 @@ a literal or a value.
           if (subject != null) {
             if (isLiteral(w, literalNull)) { fail("WHEN NULL never matches; use WHEN x IS NULL", w.at) || return null; }
             if (isNullValue(w)) { fail("WHEN with a null value never matches; use WHEN x IS NULL", w.at) || return null; }
-            compare(subjectKind, (check(w) ?? return null), w.at) || return null;
+            compare(subjectKind, check(w)?, w.at) || return null;
           } else {
-            condition((check(w) ?? return null), w) || return null;
+            condition(check(w)?, w) || return null;
           }
-          kinds.add(check(thens[i]) ?? return null);
+          kinds.add(check(thens[i])?);
           results.add(thens[i]);
         }
         let otherwise = e.otherwise;
         if (otherwise != null) {
-          kinds.add(check(otherwise) ?? return null);
+          kinds.add(check(otherwise)?);
           results.add(otherwise);
         }
         mixed(kinds, results, "CASE")
       }
 
       private cast(e: CastExpr): Int? {
-        let k = check(e.operand) ?? return null;
+        let k = check(e.operand)?;
         let target = e.target;
         let differ = varies(ruleKinds);
         if (k == kindBoolean && differ) { fail("CAST of a boolean; databases convert booleans differently", e.at) || return null; }
@@ -1308,7 +1308,7 @@ a literal or a value.
         let kinds = new ListBuilder<Int>();
         let exprs = new ListBuilder<CommonExpr>();
         for (let arg of args) {
-          kinds.add(check(arg) ?? return null);
+          kinds.add(check(arg)?);
           exprs.add(arg);
         }
         if (aggregate) { aggregates -= 1; }
