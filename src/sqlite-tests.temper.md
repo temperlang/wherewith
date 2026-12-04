@@ -39,7 +39,7 @@ Template mistakes are caught, whether they'd misplace a parameter or
 leave a quote or comment open.
 
     test("template mistakes") {
-      let check(build: fn (QueryBuilder): Void): String { checkTemplate(Dialect.sqlite, build) }
+      let check(build: Consumer<QueryBuilder>): String { checkTemplate(Dialect.sqlite, build) }
       assert(check { b => b.appendSafe("SELECT 1"); } == "ok");
       assert(check { b => b.appendSafe("SELECT '"); b.appendString("x"); b.appendSafe("'"); } ==
         "hole inside a quote or comment");

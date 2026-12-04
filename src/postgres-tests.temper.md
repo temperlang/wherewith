@@ -13,7 +13,7 @@ strings with backslash escapes, dollar quotes, and nested block
 comments.
 
     test("postgres template mistakes") {
-      let check(build: fn (QueryBuilder): Void): String { checkTemplate(Dialect.postgres, build) }
+      let check(build: Consumer<QueryBuilder>): String { checkTemplate(Dialect.postgres, build) }
       let inQuote = "hole inside a quote or comment";
       let unterminated = "template ends inside a quote or comment";
       assert(check { b => b.appendSafe("SELECT 1"); } == "ok");

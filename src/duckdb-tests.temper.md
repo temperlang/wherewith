@@ -30,7 +30,7 @@ Template mistakes, with DuckDB's quotes and comments: PostgreSQL's,
 plus backtick names and the Unicode space pass.
 
     test("duckdb template mistakes") {
-      let check(build: fn (QueryBuilder): Void): String { checkTemplate(Dialect.duckdb, build) }
+      let check(build: Consumer<QueryBuilder>): String { checkTemplate(Dialect.duckdb, build) }
       let inQuote = "hole inside a quote or comment";
       let unterminated = "template ends inside a quote or comment";
       let stray = "parameter in template text";
