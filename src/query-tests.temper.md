@@ -423,7 +423,7 @@ check.
       b.appendSafe(" ORDER BY name");
       assert(qmarks(b.build() orelse panic()) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?) ORDER BY \"name\"");
       assert(qmarks(q) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?)");
-      assert(!(do { Query.checked(new CommonCheck(q.parts, q.targets, null, "no")); true } orelse false));
+      assert(!(do { Query.checked({ parts: q.parts, targets: q.targets, common: null, problem: "no" }); true } orelse false));
 
       // A null value at = is a check, so it shows before build too.
       let nulled = new QueryBuilder(Dialect.common);

@@ -95,21 +95,48 @@ constructor; each database's file explains its profile.
 [SQLite](sqlite.temper.md): no backslash escapes and no limit on names.
 
       public static sqlite: Dialect = doPure {
-        new Dialect("sqlite", char'"', false, false, 0, 0, true, false)
+        {
+          name: "sqlite",
+          nameQuote: char'"',
+          backslashEscapes: false,
+          escapeStrings: false,
+          maxNameBytes: 0,
+          maxNameCodePoints: 0,
+          nonBmpNames: true,
+          mysqlNameRules: false,
+        }
       };
 
 [PostgreSQL](postgres.temper.md): names up to 63 bytes, and strings
 that read the same whatever `standard_conforming_strings` says.
 
       public static postgres: Dialect = doPure {
-        new Dialect("postgres", char'"', false, true, 63, 0, true, false)
+        {
+          name: "postgres",
+          nameQuote: char'"',
+          backslashEscapes: false,
+          escapeStrings: true,
+          maxNameBytes: 63,
+          maxNameCodePoints: 0,
+          nonBmpNames: true,
+          mysqlNameRules: false,
+        }
       };
 
 [DuckDB](duckdb.temper.md): no backslash escapes and no limit on names,
 as for SQLite.
 
       public static duckdb: Dialect = doPure {
-        new Dialect("duckdb", char'"', false, false, 0, 0, true, false)
+        {
+          name: "duckdb",
+          nameQuote: char'"',
+          backslashEscapes: false,
+          escapeStrings: false,
+          maxNameBytes: 0,
+          maxNameCodePoints: 0,
+          nonBmpNames: true,
+          mysqlNameRules: false,
+        }
       };
 
 [MySQL and MariaDB](mysql.temper.md): names up to 64 characters, in
@@ -117,14 +144,32 @@ the Basic Multilingual Plane, not ending in whitespace, and not
 starting with `#mysql50#`. The default profile works in every SQL mode.
 
       public static mysql: Dialect = doPure {
-        new Dialect("mysql", char'`', true, false, 0, 64, false, true)
+        {
+          name: "mysql",
+          nameQuote: char'`',
+          backslashEscapes: true,
+          escapeStrings: false,
+          maxNameBytes: 0,
+          maxNameCodePoints: 64,
+          nonBmpNames: false,
+          mysqlNameRules: true,
+        }
       };
 
 Only for servers known to run with `NO_BACKSLASH_ESCAPES`. **It's
 unsafe on a server without that mode.**
 
       public static mysqlNoBackslashEscapes: Dialect = doPure {
-        new Dialect("mysqlNoBackslashEscapes", char'`', false, false, 0, 64, false, true)
+        {
+          name: "mysqlNoBackslashEscapes",
+          nameQuote: char'`',
+          backslashEscapes: false,
+          escapeStrings: false,
+          maxNameBytes: 0,
+          maxNameCodePoints: 64,
+          nonBmpNames: false,
+          mysqlNameRules: true,
+        }
       };
 
 [The common dialect](common.temper.md): quotes as the shared core
@@ -132,7 +177,16 @@ does, and takes only names every other profile takes, as `Identifier`
 does.
 
       public static common: Dialect = doPure {
-        new Dialect("common", char'"', false, false, 63, 64, false, true)
+        {
+          name: "common",
+          nameQuote: char'"',
+          backslashEscapes: false,
+          escapeStrings: false,
+          maxNameBytes: 63,
+          maxNameCodePoints: 64,
+          nonBmpNames: false,
+          mysqlNameRules: true,
+        }
       };
 
 ### Quoting names
