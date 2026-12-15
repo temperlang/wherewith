@@ -1,9 +1,10 @@
 name: sqli
 
 # The SQL injection evaluation (evaluations/sqli/), on a sample of 300
-# payloads: nightly, only when the library or the evaluation changed
-# since the last successful run, and by hand. It downloads its suites
-# from GitHub and Zenodo, so it isn't part of the test workflow.
+# payloads: nightly, only when the library, the evaluation, or this
+# workflow changed since the last successful run, and by hand. It
+# downloads its suites from GitHub and Zenodo, so it isn't part of the
+# test workflow.
 
 on:
   schedule:
@@ -42,7 +43,7 @@ jobs:
             --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
           if [ "$EVENT" != schedule ] || [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
             echo "run=true" >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "$last" HEAD -- src evaluations/sqli pyproject.toml uv.lock; then
+          elif git diff --quiet "$last" HEAD -- src evaluations/sqli pyproject.toml uv.lock .github/workflows/sqli.yml; then
             echo "Nothing changed since $last."
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
@@ -95,13 +96,22 @@ jobs:
       - name: Build the Python library
         run: temper build -b py
       # The suites, pinned in fetch_data.py, so Superviz25-SQL's 300 MB
-      # of attack rows come from Zenodo only when the pins change.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # of attack rows come from Zenodo only when the pins change. Saved
+      # below even when the evaluation fails.
+      - id: data
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: evaluations/sqli/data
           key: sqli-data-${{ hashFiles('evaluations/sqli/fetch_data.py') }}
-      # Fails if anything fails where a profile is documented to be safe.
+      # Fails if anything fails where a profile is documented to be safe,
+      # if Wherewith crashes, or if the checks may have gone vacuous.
       - name: Evaluate
         env:
           UV_PYTHON: "3.11"
         run: uv run --locked --group sqli evaluations/sqli/run.py --sample 300 --jobs 2
+      # Only a complete download: fetch_data.py writes complete.json last.
+      - if: always() && steps.data.outputs.cache-hit != 'true' && hashFiles('evaluations/sqli/data/complete.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: evaluations/sqli/data
+          key: ${{ steps.data.outputs.cache-primary-key }}

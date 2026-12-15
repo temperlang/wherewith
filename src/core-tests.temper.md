@@ -82,6 +82,14 @@ quotes, comment starts, line breaks, and characters above U+FFFF.
       assert(str(Dialect.duckdb, long) == "'${forSqlite.toString()}'");
     }
 
+The common dialect writes a backslash as it is, with no `E` prefix:
+its strings are the shared core's.
+
+    test("common strings keep backslashes plain") {
+      assert(str(Dialect.common, "\\") == "'\\'");
+      assert(str(Dialect.common, "a\\'b") == "'a\\''b'");
+    }
+
 Lone surrogates exist only where strings are UTF-16 (C#, Java, and
 JavaScript), or where Python's strings allow them. Elsewhere Temper
 won't build such a string, so the test checks only what it can.

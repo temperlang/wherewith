@@ -4,13 +4,17 @@ name, for each dialect profile, and checks the SQL; see README.md.
     temper build -b py
     uv run --group sqli evaluations/sqli/run.py [--sample N] [--only REGEX] [--jobs N]
 
-`--sample N` takes N payloads by hash, for quick runs while working;
-`--only REGEX` runs the contexts whose names match REGEX; `--jobs N`
-checks in N processes. Writes out/results.txt (the summary, then
-failures by context, reader, and kind, with examples), out/results.json
-(every failure), and out/minimized.json (each failure group's first
-payload, shortened while it still fails the same way). Exits 1 if a
-context fails in a setting its profile is documented to be safe in.
+`--sample N` takes N payloads, for quick runs while working: the
+hand-written ones and regressions, then an equal share of each suite,
+by hash; `--only REGEX` runs the contexts whose names match REGEX;
+`--jobs N` checks in N processes. Writes out/results.txt (the summary,
+then failures by context, reader, and kind, with examples),
+out/results.json (every failure), and out/minimized.json (each failure
+group's first payload, shortened while it still fails the same way).
+Exits 1 if a context fails in a setting its profile is documented to be
+safe in, if Wherewith crashes rather than refusing a value, or if a
+check that must catch a breakout (the naive formatting control, and
+`mysqlNoBackslashEscapes` strings outside that mode) catches none.
 
 Adapted from the team's internal SQL-tag injection evaluation: its
 suites, pinned refs, sqlmap expansion, token checks, MySQL-mode readers,
@@ -55,7 +59,10 @@ def load_wherewith(out: Path) -> None:
 
 
 class Refused(Exception):
-    """Wherewith refused the value: it can't be written safely there."""
+    """Wherewith refused the value: its own check (`templateProblem`,
+    `renderProblem`, `stringProblem`, `nameProblem`, or
+    `identifierProblem`) found a problem. Any other exception is a
+    crash, which fails the run."""
 
 
 def dialect(name: str):
@@ -75,13 +82,10 @@ def build(family: str, parts, values, ints=(7,)):
     for part in parts:
         if part is NAME:
             v = next(values)
-            try:
-                ident = ww.Identifier.named(v)
-            except Exception:
-                ident = None
-            if ident is None:
-                raise Refused("Identifier.named")
-            q.append_identifier(ident)
+            problem = ww.identifier_problem(v)
+            if problem is not None:
+                raise Refused(f"Identifier: {problem}")
+            q.append_identifier(ww.Identifier.named(v))
         elif part is VALUE:
             q.append_string(next(values))
         elif part is INT:
@@ -97,10 +101,10 @@ def build(family: str, parts, values, ints=(7,)):
 def render(query, profile: str, style=None):
     # pglast reads PostgreSQL's own `$1`, not `?`.
     style = style or (ww.PlaceholderStyle.dollar_numbered if profile == "postgres" else ww.PlaceholderStyle.question)
-    try:
-        r = query.render(dialect(profile), style)
-    except Exception as e:
-        raise Refused(query.render_problem(dialect(profile), style) or repr(e)) from e
+    problem = query.render_problem(dialect(profile), style)
+    if problem is not None:
+        raise Refused(problem)
+    r = query.render(dialect(profile), style)
     return r.sql, [py_value(p) for p in r.params]
 
 
@@ -112,13 +116,11 @@ def py_value(p):
 
 
 def quote(method: str, profile: str, value: str) -> str:
-    try:
-        out = getattr(dialect(profile), method)(value)
-    except Exception:
-        out = None
-    if out is None:
-        raise Refused(method)
-    return out
+    d = dialect(profile)
+    problem = d.name_problem(value) if method == "quote_name" else d.string_problem(value)
+    if problem is not None:
+        raise Refused(f"{method}: {problem}")
+    return getattr(d, method)(value)
 
 
 @dataclass
@@ -378,16 +380,15 @@ class Engines:
 
     def round_trip(self, profile: str, family: str, value: str) -> str | None:
         """A value bound in `SELECT ${value} AS v` comes back exactly, in
-        each placeholder style the driver takes."""
+        each placeholder style the driver takes. Raises Refused if
+        Wherewith refuses the value."""
         styles = [ww.PlaceholderStyle.question]
         if profile == "duckdb":
             styles.append(ww.PlaceholderStyle.dollar_numbered)
         for style in styles:
+            sql, params = render(build(family, ["SELECT ", VALUE, " AS v"], [value]), profile, style)
             try:
-                sql, params = render(build(family, ["SELECT ", VALUE, " AS v"], [value]), profile, style)
                 _, rows = self.run(profile, sql, params)
-            except Refused:
-                return None
             except Exception as e:
                 return f"engine error ({style.name}): {type(e).__name__}: {str(e).splitlines()[0][:120]}"
             if rows != [(value,)]:
@@ -412,6 +413,15 @@ class Cell:
     def refuse(self, why: Exception) -> None:
         self.refused += 1
         self.reasons[re.sub(r", at line .*", "", str(why))[:80]] += 1
+
+    def crashed(self, e: Exception, payload: str, source: str) -> dict:
+        """Counts a crash, a failure whatever the setting, and gives it."""
+        self.checked += 1
+        self.failures += 1
+        self.fates["n/a"] += 1
+        return {"context": self.context, "reader": self.reader,
+                "kind": f"crash: {type(e).__name__}: {str(e)[:120]}", "payload": payload, "source": source,
+                "output": "", "assumed": True, "crash": True}
 
 
 def run_text(ctx: Context, payloads, engines: Engines | None):
@@ -439,6 +449,9 @@ def run_text(ctx: Context, payloads, engines: Engines | None):
         except Refused as e:
             for cell in cells:
                 cell.refuse(e)
+            continue
+        except Exception as e:
+            failures += [cell.crashed(e, p.value, p.source) for cell in cells]
             continue
         for checker, cell in checkers:
             cell.checked += 1
@@ -477,6 +490,9 @@ def run_param(ctx: Context, payloads, engines: Engines | None):
             for cell in cells.values():
                 cell.refuse(e)
             continue
+        except Exception as e:
+            failures += [cell.crashed(e, pl.value, pl.source) for cell in cells.values()]
+            continue
         for p, (out, params) in rendered.items():
             cell = cells[p]
             cell.checked += 1
@@ -498,8 +514,15 @@ def run_param(ctx: Context, payloads, engines: Engines | None):
                 continue
             engine_cell = Cell(f"{p}/{family} builder/SELECT value", f"{p} engine", True, False)
             for pl in payloads:
+                try:
+                    problem = engines.round_trip(p, family, pl.value)
+                except Refused as e:
+                    engine_cell.refuse(e)
+                    continue
+                except Exception as e:
+                    failures.append(engine_cell.crashed(e, pl.value, pl.source))
+                    continue
                 engine_cell.checked += 1
-                problem = engines.round_trip(p, family, pl.value)
                 engine_cell.fates["preserved" if problem is None else "n/a"] += 1
                 if problem:
                     engine_cell.failures += 1
@@ -550,6 +573,9 @@ def run_numbers(payloads, only: str | None) -> tuple[list[Cell], list[dict]]:
                     except Refused as e:
                         cell.refuse(e)
                         continue
+                    except Exception as e:
+                        failures.append(cell.crashed(e, f"{n} {f}", "numbers"))
+                        continue
                     cell.checked += 1
                     ok = out == base and params[1:] == [n, n] and (params[0] == f or (f != f and params[0] != params[0]))
                     cell.fates["bound" if ok else "n/a"] += 1
@@ -583,7 +609,8 @@ REFUSALS_BY_FAMILY = {
 }
 
 
-def run_refusals() -> list[str]:
+def run_refusals() -> tuple[list[str], list[str]]:
+    """A row a builder, and the problems: holes accepted, or crashes."""
     problems = []
     rows = []
     for fam in ("sqlite", "postgres", "mysql", "duckdb", "common"):
@@ -595,9 +622,12 @@ def run_refusals() -> list[str]:
             except Refused:
                 refused += 1
                 continue
+            except Exception as e:
+                problems.append(f"{fam} builder crashed on a hole in: {name}: {type(e).__name__}: {e}")
+                continue
             problems.append(f"{fam} builder accepted a hole in: {name}")
         rows.append(f"{fam:8} {refused} of {len(cases)} refused")
-    return rows + problems
+    return rows, problems
 
 
 # Values of their own in each of two holes: short pieces that open or
@@ -629,6 +659,9 @@ def run_mix(contexts: list[Context]) -> tuple[list[Cell], list[dict]]:
                     except Refused as e:
                         cell.refuse(e)
                         continue
+                    except Exception as e:
+                        failures.append(cell.crashed(e, json.dumps(values), "pieces"))
+                        continue
                     cell.checked += 1
                     kind, fate = checker.check(values, out)
                     cell.fates[fate] += 1
@@ -654,28 +687,34 @@ def placeholder_styles(payloads, only: str | None) -> tuple[list[Cell], list[dic
             if only and not re.search(only, cell.context):
                 continue
             for pl in payloads:
+                # A style Wherewith refuses for this query is left out.
+                renders = {}
                 try:
                     query = build(fam, ["SELECT ", NAME, " FROM t WHERE a = ", VALUE], [pl.value, pl.value])
                     question, _ = render(query, p)
+                    for style in (styles.percent_s, styles.at_named, styles.colon_named):
+                        try:
+                            renders[style.name] = render(query, p, style)[0]
+                        except Refused:
+                            pass
                 except Refused as e:
                     cell.refuse(e)
                     continue
+                except Exception as e:
+                    failures.append(cell.crashed(e, pl.value, pl.source))
+                    continue
                 cell.checked += 1
                 problem = None
-                try:
-                    sql, _ = render(query, p, styles.percent_s)
-                    if sql % ("$1" if p == "postgres" else "?",) != question:
-                        problem = "percentS: % formatting doesn't give the ? rendering"
-                except Refused:
-                    pass
-                except (TypeError, ValueError) as e:
-                    problem = f"percentS: % formatting fails: {e}"
-                for style, marker in ((styles.at_named, "@"), (styles.colon_named, ":")):
+                percent = renders.get(styles.percent_s.name)
+                if percent is not None:
                     try:
-                        sql, _ = render(query, p, style)
-                    except Refused:
-                        continue
-                    if sql.count(marker) != 1:
+                        if percent % ("$1" if p == "postgres" else "?",) != question:
+                            problem = "percentS: % formatting doesn't give the ? rendering"
+                    except (TypeError, ValueError) as e:
+                        problem = f"percentS: % formatting fails: {e}"
+                for style, marker in ((styles.at_named, "@"), (styles.colon_named, ":")):
+                    sql = renders.get(style.name)
+                    if sql is not None and sql.count(marker) != 1:
                         problem = f"{style.name}: {marker} outside the placeholder"
                 cell.fates["bound" if problem is None else "n/a"] += 1
                 if problem:
@@ -696,7 +735,7 @@ def minimize(ctx: Context, reader, value: str, kind: str) -> str:
     def fails(v: str) -> bool:
         try:
             out, _ = ctx.make([v] * ctx.holes)
-        except Refused:
+        except Exception:  # refused, or a crash: not the same failure
             return False
         return checker.check([v] * ctx.holes, out)[0] == kind
 
@@ -716,14 +755,25 @@ def minimize(ctx: Context, reader, value: str, kind: str) -> str:
     return value
 
 
+def suite_of(p) -> str:
+    return ("benign " if p.benign else "") + p.source.split(":")[0]
+
+
 def sample(payloads, n: int):
+    """n payloads: the hand-written ones and regressions, which always
+    run, then the suites' in turn, each suite's by hash, so every suite
+    gets an equal share (or all it has, if less)."""
     def key(p):
         return hashlib.sha1(p.value.encode("utf-8")).hexdigest()
 
-    # Hand-written payloads and regressions always run.
     fixed = [p for p in payloads if p.source == "hand" or p.source.startswith("regression")]
-    rest = sorted((p for p in payloads if p not in fixed), key=key)[:max(0, n - len(fixed))]
-    return fixed + rest
+    by_suite: dict[str, list] = defaultdict(list)
+    for p in payloads:
+        if p.source != "hand" and not p.source.startswith("regression"):
+            by_suite[suite_of(p)].append(p)
+    queues = [sorted(ps, key=key) for _, ps in sorted(by_suite.items())]
+    rest = [q[i] for i in range(max(map(len, queues), default=0)) for q in queues if i < len(q)]
+    return fixed + rest[:max(0, n - len(fixed))]
 
 
 def _work(job):
@@ -744,7 +794,7 @@ def all_contexts() -> list[Context]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=REPO / "temper.out" / "py", help="Temper's Python output")
-    ap.add_argument("--sample", type=int, help="payloads to take, by hash (all by default)")
+    ap.add_argument("--sample", type=int, help="payloads to take, each suite's share by hash (all by default)")
     ap.add_argument("--only", help="run only contexts whose names match this regular expression")
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--no-engines", action="store_true", help="skip the SQLite and DuckDB runs")
@@ -762,6 +812,7 @@ def main() -> int:
     payloads, counts = corpus.load()
     if args.sample:
         payloads = sample(payloads, args.sample)
+        counts = dict(Counter(suite_of(p) for p in payloads))
     contexts = [c for c in text_contexts() + param_contexts() + control_contexts()
                 if not args.only or re.search(args.only, c.name)]
     jobs = [(c.name, payloads, not args.no_engines, args.out) for c in contexts]
@@ -779,7 +830,7 @@ def main() -> int:
     for extra in (run_mix(pairs), placeholder_styles(payloads, args.only), run_numbers(payloads, args.only)):
         cells += extra[0]
         failures += extra[1]
-    refusals = run_refusals()
+    refusal_rows, refusal_problems = run_refusals()
     elapsed = time.time() - started
 
     # Minimize the first payload of each failure group.
@@ -793,15 +844,19 @@ def main() -> int:
         ctx = by_name.get(ctx_name)
         reader = readers_by_name.get(reader_name)
         first = min(fs, key=lambda f: len(f["payload"]))
-        if ctx and reader and ctx.kind == "text":
+        if ctx and reader and ctx.kind == "text" and not first.get("crash"):
             small = minimize(ctx, reader, first["payload"], kind)
             minimized.append({"context": ctx_name, "reader": reader_name, "kind": kind, "count": len(fs),
                               "assumed": first["assumed"], "from": first["source"], "minimized": small,
                               "output": ctx.make([small] * ctx.holes)[0]})
 
-    unexpected = [f for f in failures if f["assumed"] and not any(
-        c.control for c in cells if c.context == f["context"])]
-    lines = summary(cells, payloads, counts, elapsed, refusals, unexpected)
+    unexpected = [f for f in failures if f.get("crash") or (f["assumed"] and not any(
+        c.control for c in cells if c.context == f["context"]))]
+    vacuous = must_fail(cells)
+    lines = summary(cells, payloads, counts, elapsed, refusal_rows + refusal_problems, unexpected)
+    if vacuous:
+        lines += ["", "Checks may have gone vacuous: these cells must fail on the hand-written payloads, "
+                  "but had no failures:", *(f"  {c.context} [{c.reader}]" for c in vacuous)]
     lines.append("")
     lines.append(f"{len(failures)} failures in {len(groups)} context/reader/kind groups")
     control = {c.context for c in cells if c.control}
@@ -827,8 +882,20 @@ def main() -> int:
     (OUT / "results.json").write_text(json.dumps(failures, ensure_ascii=False, indent=1), encoding="utf-8")
     (OUT / "minimized.json").write_text(json.dumps(minimized, ensure_ascii=False, indent=1), encoding="utf-8")
     print(text[:20000])
-    return 1 if unexpected or any(r.startswith(tuple(FAMILY.values()) + ("common",)) and "accepted" in r
-                                   for r in refusals) else 0
+    if vacuous:
+        print(f"Checks may have gone vacuous: {len(vacuous)} cells that must fail didn't; see results.txt",
+              file=sys.stderr)
+    return 1 if unexpected or vacuous or refusal_problems else 0
+
+
+def must_fail(cells: list[Cell]) -> list[Cell]:
+    """Cells that should fail but didn't: naive `'…'` formatting in every
+    setting, and `mysqlNoBackslashEscapes` strings without that mode.
+    The hand-written payloads, which always run, break both, so a cell
+    with no failures means the checks no longer see a breakout."""
+    return [c for c in cells if c.failures == 0 and (
+        c.context.endswith("/control: '…' formatted")
+        or (c.context == "mysql_no_backslash_escapes/quoteString" and not c.assumed))]
 
 
 def peak_mib() -> float:

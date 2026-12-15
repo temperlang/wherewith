@@ -10,8 +10,8 @@ the same checks find breakouts.
 It's an evaluation, not a test: it downloads third-party corpora at run
 time and takes a few minutes, so the test workflow doesn't run it.
 `.github/workflows/sqli.yml` runs it with `--sample 300` nightly, when
-`src/`, this directory, `pyproject.toml`, or `uv.lock` changed since its
-last successful run, and by hand. It runs on the Python build, since
+`src/`, this directory, `pyproject.toml`, `uv.lock`, or the workflow
+changed since its last successful run, and by hand. It runs on the Python build, since
 the best stand-ins for the databases' parsers are Python packages.
 
 ## Run it
@@ -24,14 +24,19 @@ to GitHub and Zenodo the first time:
 
 The first run downloads the suites into `data/` (`fetch_data.py`),
 which is ignored; Superviz25-SQL's part takes a few minutes.
-`--sample 300` takes 300 payloads by hash (plus the hand-written ones)
-for a quick run, and `--only REGEX` runs only contexts
-whose names match `REGEX` (`^mysql`, say, to split a run). Results go to `out/` (ignored, since they
-quote the suites): `results.txt`, a summary and the failures with
-examples; `results.json`, every failure; and `minimized.json`, each
-failure group's shortest payload, made shorter while it still fails the
-same way. The run exits 1 if anything fails where a profile is
-documented to be safe.
+`--sample 300` takes 300 payloads for a quick run: the hand-written
+ones and regressions, then an equal share of each suite (attacks and
+ordinary values apart), each by hash. `--only REGEX` runs only contexts
+whose names match `REGEX` (`^mysql`, say, to split a run). Results go
+to `out/` (ignored, since they quote the suites): `results.txt`, a
+summary and the failures with examples; `results.json`, every failure;
+and `minimized.json`, each failure group's shortest payload, made
+shorter while it still fails the same way. The run exits 1 if anything
+fails where a profile is documented to be safe, if Wherewith crashes
+rather than refusing a value, or if the checks may have gone vacuous:
+naive `'…'` formatting, and `mysqlNoBackslashEscapes` strings outside
+that mode, must each fail on the hand-written payloads in every
+setting.
 
 ## What runs where
 
@@ -116,7 +121,10 @@ under `NO_BACKSLASH_ESCAPES` reads the `mysql` profile's `\\` as two
 backslashes, as the design says). A value Wherewith won't write there
 is **refused**: a NUL or lone surrogate, a name too long for a dialect,
 a value a common query's checks refuse, and so on; `results.txt` lists
-why, by context.
+why, by context. A value counts as refused only when Wherewith's own
+check (`templateProblem`, `renderProblem`, `stringProblem`,
+`nameProblem`, or `identifierProblem`) gives a problem; any other
+exception is a **crash**, a failure in every setting.
 
 ### What the checks can't see
 
@@ -148,12 +156,13 @@ why, by context.
 | [Superviz25-SQL](https://doi.org/10.5281/zenodo.17086037) (Quetel et al., 2025), `dataset.csv`'s user inputs | MIT | 2,000 attacks and 500 normal values by hash |
 | [OWASP Web Security Testing Guide](https://github.com/OWASP/wstg) 4.2, the SQL injection, MySQL, and PostgreSQL pages | CC BY-SA 4.0 | its SQL-like code and URL parameters |
 
-Each is pinned to a commit, or for Superviz25-SQL, a Zenodo record
-version. Its CSV is 1.05 GB, with its 335,192 SQL injection rows first,
-so `fetch_data.py` reads only those (about 300 MB) and the next 50,000
-normal rows, keeps each row's distinct `user_inputs` (a query's inputs
-joined by spaces, as the dataset gives them), and checks the attack
-rows' count and hash against its pin. The record's other 1,089
+Each is pinned to a commit (the OWASP guide's is its `v4.2` tag's), or
+for Superviz25-SQL, a Zenodo record version. Its CSV is 1.05 GB, with
+its 335,192 SQL injection rows first, so `fetch_data.py` reads only
+those (about 300 MB) and the next 50,000 normal rows, keeps each row's
+distinct `user_inputs` (a query's inputs joined by spaces, as the
+dataset gives them), and checks the rows' counts and hashes against its
+pins. The record's other 1,089
 malicious rows, insider-attack queries rather than injected inputs,
 aren't read. sqlmap's payloads are templates:
 `corpus.py` fills their placeholders and puts each alone and in each of
@@ -199,6 +208,10 @@ attacks and 2,914 ordinary), 232 context and setting cells, in 9.1
 minutes with `--jobs 2`, at most 176 MiB a process. No failures where a
 profile's assumptions hold. Superviz25-SQL, new in this run, added 2,000
 attacks and 500 ordinary values and no failures outside the controls.
+A rerun after counting crashes apart from refusals (7.2 minutes with
+`--jobs 4`) gave the same numbers and no crashes; the common queries'
+SQLite and DuckDB round trips now count the 422 values with a NUL as
+refused, where they had counted them as preserved.
 
 | What | Result |
 | --- | --- |

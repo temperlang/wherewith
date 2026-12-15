@@ -29,7 +29,7 @@ SECLISTS = "9da935688c0f18a57964f436962aab9e106b1855"
 SQLMAP = "e2efd61a01f0931ec90484e42e2ddb3e88eabaea"
 LIBINJECTION = "e86ff4019a4343579cc307d96d79272d5efcd1be"
 HTTPPARAMS = "926670a710283f87c05b554680facf3f9530548c"
-WSTG = "v4.2"
+WSTG = "dd33419e10edb22b78d89325a6c2aad9f184e3a2"  # tag v4.2
 # Superviz25-SQL, version DOI 10.5281/zenodo.17086037: one 1.05 GB CSV,
 # its attack rows first (the first 27% or so), then the normal ones.
 SUPERVIZ25 = "https://zenodo.org/api/records/17086037/files/dataset.csv/content"
@@ -39,10 +39,11 @@ SUPERVIZ25_HEADER = [
 ]
 # Normal rows to read after the attacks, for ordinary values.
 SUPERVIZ25_NORMAL_ROWS = 50_000
-# What the attack rows give, to check the download: rows, and the SHA-256
-# of attacks.jsonl.
+# What the rows give, to check the download: the attack rows, and the
+# SHA-256 of attacks.jsonl and normal.jsonl.
 SUPERVIZ25_ATTACK_ROWS = 335_192
 SUPERVIZ25_ATTACKS_SHA256 = "f9c701ce2aedede91376ab1664d30a96c4733adbe677d7abfda78787784e66ec"
+SUPERVIZ25_NORMAL_SHA256 = "5678df21710aee2bd0f0903ce89a63b8a58e5a8894461b74a36dd063e6ad5320"
 
 PATT_FILES = [
     "Auth_Bypass.txt", "Auth_Bypass2.txt", "FUZZDB_MSSQL-WHERE_Time.txt",
@@ -105,6 +106,11 @@ class Resuming(io.RawIOBase):
                     self.response = urllib.request.urlopen(request, timeout=120)
                     if self.response.status != 206:
                         raise OSError(f"no range support: {self.response.status}")
+                    # Not an OSError: a server that resumes elsewhere would
+                    # do it again, so this isn't retried.
+                    got = self.response.headers.get("Content-Range", "")
+                    if not got.startswith(f"bytes {self.pos}-"):
+                        raise ValueError(f"asked for bytes {self.pos}-, got Content-Range {got!r}")
                 n = self.response.readinto(buffer)
                 self.pos += n
                 return n
@@ -140,23 +146,30 @@ def superviz25(dest: Path) -> None:
         for row in rows:
             # The inputs, joined by spaces, with a space before and after.
             value = row[2][1:-1] if row[2].startswith(" ") and row[2].endswith(" ") else row[2]
-            if row[1] == "1" and not normal_rows:
+            if row[1] == "1":
+                if normal_rows:
+                    raise ValueError("Superviz25-SQL has an attack row after its normal rows began")
                 attack_rows += 1
                 attacks.add(value)
-            else:
+            elif row[1] == "0":
                 normal_rows += 1
                 normal.add(value)
                 if normal_rows == SUPERVIZ25_NORMAL_ROWS:
                     break
+            else:
+                raise ValueError(f"Superviz25-SQL has a row labeled {row[1]!r}")
     dest.mkdir(parents=True, exist_ok=True)
-    text = jsonl(attacks)
+    text, normal_text = jsonl(attacks), jsonl(normal)
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    normal_digest = hashlib.sha256(normal_text.encode("utf-8")).hexdigest()
     print(f"Superviz25-SQL: {attack_rows} attack rows, {len(attacks)} distinct inputs, sha256 {digest}; "
-          f"{normal_rows} normal rows, {len(normal)} distinct", file=sys.stderr)
+          f"{normal_rows} normal rows, {len(normal)} distinct, sha256 {normal_digest}", file=sys.stderr)
     if (attack_rows, digest) != (SUPERVIZ25_ATTACK_ROWS, SUPERVIZ25_ATTACKS_SHA256):
         raise ValueError("Superviz25-SQL's attack rows aren't the ones pinned")
+    if (normal_rows, normal_digest) != (SUPERVIZ25_NORMAL_ROWS, SUPERVIZ25_NORMAL_SHA256):
+        raise ValueError("Superviz25-SQL's normal rows aren't the ones pinned")
     (dest / "attacks.jsonl").write_text(text, encoding="utf-8")
-    (dest / "normal.jsonl").write_text(jsonl(normal), encoding="utf-8")
+    (dest / "normal.jsonl").write_text(normal_text, encoding="utf-8")
 
 
 def jsonl(values: set[str]) -> str:
