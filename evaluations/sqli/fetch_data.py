@@ -1,13 +1,20 @@
-"""Downloads the payload suites into data/, each pinned to a commit.
+"""Downloads the payload suites into data/, each pinned to a commit or,
+for Superviz25-SQL, a Zenodo record version.
 
-    uv run evaluations/sqli/fetch_data.py
+    uv run evaluations/sqli/fetch_data.py [superviz25]
 
-data/ is ignored, so the suites, sqlmap's GPL-2.0 payloads among them,
-are never committed; README.md lists each suite's license.
+With `superviz25`, it downloads only that suite. data/ is ignored, so
+the suites, sqlmap's GPL-2.0 payloads among them, are never committed;
+README.md lists each suite's license.
 """
 
+import csv
+import hashlib
+import http.client
+import io
 import json
 import sys
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -15,7 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 # Bump when the suites below change, so run.py fetches again.
-VERSION = 1
+VERSION = 2
 
 PATT = "08ea40e77db3f42ef8f20c65196f3936a19b6c86"
 SECLISTS = "9da935688c0f18a57964f436962aab9e106b1855"
@@ -23,6 +30,19 @@ SQLMAP = "e2efd61a01f0931ec90484e42e2ddb3e88eabaea"
 LIBINJECTION = "e86ff4019a4343579cc307d96d79272d5efcd1be"
 HTTPPARAMS = "926670a710283f87c05b554680facf3f9530548c"
 WSTG = "v4.2"
+# Superviz25-SQL, version DOI 10.5281/zenodo.17086037: one 1.05 GB CSV,
+# its attack rows first (the first 27% or so), then the normal ones.
+SUPERVIZ25 = "https://zenodo.org/api/records/17086037/files/dataset.csv/content"
+SUPERVIZ25_HEADER = [
+    "full_query", "label", "user_inputs", "attack_stage", "tamper_method", "attack_status",
+    "statement_type", "query_template_id", "attack_id", "attack_technique", "split",
+]
+# Normal rows to read after the attacks, for ordinary values.
+SUPERVIZ25_NORMAL_ROWS = 50_000
+# What the attack rows give, to check the download: rows, and the SHA-256
+# of attacks.jsonl.
+SUPERVIZ25_ATTACK_ROWS = 335_192
+SUPERVIZ25_ATTACKS_SHA256 = "f9c701ce2aedede91376ab1664d30a96c4733adbe677d7abfda78787784e66ec"
 
 PATT_FILES = [
     "Auth_Bypass.txt", "Auth_Bypass2.txt", "FUZZDB_MSSQL-WHERE_Time.txt",
@@ -63,6 +83,86 @@ def github(repo: str, ref: str, path: str, dest: Path) -> None:
     dest.write_bytes(get(f"https://raw.githubusercontent.com/{repo}/{ref}/{quoted}"))
 
 
+class Resuming(io.RawIOBase):
+    """An HTTP download read as a stream, which picks up where it left off
+    with a range request when the connection fails, as Zenodo's sometimes
+    do. Reading stops wherever the reader stops."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self.pos = 0
+        self.response = None
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer) -> int:
+        for attempt in range(8):
+            try:
+                if self.response is None:
+                    headers = {"User-Agent": "wherewith-sqli-eval", "Range": f"bytes={self.pos}-"}
+                    request = urllib.request.Request(self.url, headers=headers)
+                    self.response = urllib.request.urlopen(request, timeout=120)
+                    if self.response.status != 206:
+                        raise OSError(f"no range support: {self.response.status}")
+                n = self.response.readinto(buffer)
+                self.pos += n
+                return n
+            except (OSError, http.client.HTTPException) as e:
+                if attempt == 7:
+                    raise
+                print(f"{self.url} at {self.pos}: {e}; retrying", file=sys.stderr)
+                self.close_response()
+                time.sleep(5 * (attempt + 1))
+        raise AssertionError
+
+    def close_response(self) -> None:
+        if self.response is not None:
+            self.response.close()
+            self.response = None
+
+    def close(self) -> None:
+        self.close_response()
+        super().close()
+
+
+def superviz25(dest: Path) -> None:
+    """The distinct user inputs of Superviz25-SQL's attack rows, and of the
+    first normal rows after them. Reads only that much of the CSV."""
+    csv.field_size_limit(1 << 30)
+    attacks: set[str] = set()
+    normal: set[str] = set()
+    attack_rows = normal_rows = 0
+    with io.TextIOWrapper(io.BufferedReader(Resuming(SUPERVIZ25), 1 << 20), encoding="utf-8", newline="") as f:
+        rows = csv.reader(f)
+        if next(rows) != SUPERVIZ25_HEADER:
+            raise ValueError("Superviz25-SQL's columns changed")
+        for row in rows:
+            # The inputs, joined by spaces, with a space before and after.
+            value = row[2][1:-1] if row[2].startswith(" ") and row[2].endswith(" ") else row[2]
+            if row[1] == "1" and not normal_rows:
+                attack_rows += 1
+                attacks.add(value)
+            else:
+                normal_rows += 1
+                normal.add(value)
+                if normal_rows == SUPERVIZ25_NORMAL_ROWS:
+                    break
+    dest.mkdir(parents=True, exist_ok=True)
+    text = jsonl(attacks)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    print(f"Superviz25-SQL: {attack_rows} attack rows, {len(attacks)} distinct inputs, sha256 {digest}; "
+          f"{normal_rows} normal rows, {len(normal)} distinct", file=sys.stderr)
+    if (attack_rows, digest) != (SUPERVIZ25_ATTACK_ROWS, SUPERVIZ25_ATTACKS_SHA256):
+        raise ValueError("Superviz25-SQL's attack rows aren't the ones pinned")
+    (dest / "attacks.jsonl").write_text(text, encoding="utf-8")
+    (dest / "normal.jsonl").write_text(jsonl(normal), encoding="utf-8")
+
+
+def jsonl(values: set[str]) -> str:
+    """One JSON string a line, sorted, so a sample needn't load them all."""
+    return "".join(json.dumps(v, ensure_ascii=False) + "\n" for v in sorted(values))
+
 
 def main() -> None:
     for f in PATT_FILES:
@@ -84,8 +184,12 @@ def main() -> None:
         github("OWASP/wstg", WSTG,
                f"document/4-Web_Application_Security_Testing/07-Input_Validation_Testing/{page}.md",
                DATA / "wstg" / f"{page}.md")
+    superviz25(DATA / "superviz25")
     (DATA / "complete.json").write_text(json.dumps({"version": VERSION}))
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["superviz25"]:
+        superviz25(DATA / "superviz25")
+    else:
+        main()

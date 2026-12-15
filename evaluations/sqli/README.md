@@ -17,15 +17,16 @@ the best stand-ins for the databases' parsers are Python packages.
 ## Run it
 
 You need `temper`, [uv](https://docs.astral.sh/uv/), and network access
-to GitHub the first time:
+to GitHub and Zenodo the first time:
 
     temper build -b py
     uv run --group sqli evaluations/sqli/run.py --jobs 2
 
 The first run downloads the suites into `data/` (`fetch_data.py`),
-which is ignored. `--sample 300` takes 300 payloads by hash (plus the
-hand-written ones) for a quick run, and `--only TEXT` runs only contexts
-whose names contain `TEXT`. Results go to `out/` (ignored, since they
+which is ignored; Superviz25-SQL's part takes a few minutes.
+`--sample 300` takes 300 payloads by hash (plus the hand-written ones)
+for a quick run, and `--only REGEX` runs only contexts
+whose names match `REGEX` (`^mysql`, say, to split a run). Results go to `out/` (ignored, since they
 quote the suites): `results.txt`, a summary and the failures with
 examples; `results.json`, every failure; and `minimized.json`, each
 failure group's shortest payload, made shorter while it still fails the
@@ -144,9 +145,17 @@ why, by context.
 | [sqlmap](https://github.com/sqlmapproject/sqlmap/tree/master/data/xml) payloads and boundaries | GPL-2.0 | 4,000 by hash |
 | [libinjection](https://github.com/client9/libinjection/tree/master/data) `data/` | BSD-3-Clause | 4,000 attacks by hash, and its false positives as ordinary values |
 | [HttpParamsDataset](https://github.com/Morzeux/HttpParamsDataset) | MIT | 2,000 attacks and 2,000 normal values by hash |
+| [Superviz25-SQL](https://doi.org/10.5281/zenodo.17086037) (Quetel et al., 2025), `dataset.csv`'s user inputs | MIT | 2,000 attacks and 500 normal values by hash |
 | [OWASP Web Security Testing Guide](https://github.com/OWASP/wstg) 4.2, the SQL injection, MySQL, and PostgreSQL pages | CC BY-SA 4.0 | its SQL-like code and URL parameters |
 
-Each is pinned to a commit. sqlmap's payloads are templates:
+Each is pinned to a commit, or for Superviz25-SQL, a Zenodo record
+version. Its CSV is 1.05 GB, with its 335,192 SQL injection rows first,
+so `fetch_data.py` reads only those (about 300 MB) and the next 50,000
+normal rows, keeps each row's distinct `user_inputs` (a query's inputs
+joined by spaces, as the dataset gives them), and checks the attack
+rows' count and hash against its pin. The record's other 1,089
+malicious rows, insider-attack queries rather than injected inputs,
+aren't read. sqlmap's payloads are templates:
 `corpus.py` fills their placeholders and puts each alone and in each of
 sqlmap's boundaries (a prefix that breaks out, and a suffix that closes
 the context). libinjection's lines are URL-decoded. `corpus.py` also
@@ -166,7 +175,7 @@ suite's license (this isn't legal advice):
 | Suite | In `regressions.json` |
 | ----- | --------------------- |
 | hand-written | literally |
-| PayloadsAllTheThings, SecLists, HttpParamsDataset (MIT), libinjection (BSD-3-Clause) | literally, with the suite's notice added to `REGRESSIONS-NOTICES.md` |
+| PayloadsAllTheThings, SecLists, HttpParamsDataset, Superviz25-SQL (MIT), libinjection (BSD-3-Clause) | literally, with the suite's notice added to `REGRESSIONS-NOTICES.md` |
 | sqlmap (GPL-2.0), the OWASP guide (CC BY-SA 4.0), anything unlicensed | by reference: `{"suite", "sha1"}`, the SHA-1 of its UTF-8, found again in the downloaded suite |
 
 Minimized payloads are usually a few characters, better kept as
@@ -185,10 +194,11 @@ DuckDB runs, the parameter contexts, and the profile-by-setting matrix.
 ## Results
 
 Wherewith's `sqli-bench` branch on 2026-12-15, built to Python with
-Temper at `a76209762` (the commit CI pins): 14,396 values (11,982
-attacks and 2,414 ordinary), 232 context and setting cells, in 7.4
-minutes with `--jobs 2`, at most 163 MiB a process. No failures where a
-profile's assumptions hold.
+Temper at `a76209762` (the commit CI pins): 16,896 values (13,982
+attacks and 2,914 ordinary), 232 context and setting cells, in 9.1
+minutes with `--jobs 2`, at most 176 MiB a process. No failures where a
+profile's assumptions hold. Superviz25-SQL, new in this run, added 2,000
+attacks and 500 ordinary values and no failures outside the controls.
 
 | What | Result |
 | --- | --- |
@@ -202,19 +212,18 @@ profile's assumptions hold.
 | Controls: naive formatting, and `SqlValue.toString` | fail everywhere, as expected; `toString` only where doubling `'` isn't enough: MySQL's backslashes, `standard_conforming_strings` off, and NUL in PostgreSQL |
 
 Refused, by design: NUL (except in `mysql` strings) and lone
-surrogates; 8,526 of the payloads as names in builder holes, since
+surrogates; 10,391 of the payloads as names in builder holes, since
 `Identifier` takes only names every database takes (64 characters,
 no trailing whitespace, and so on), so the long payloads are covered
 by SQLite's and DuckDB's `quoteName`, which take any length; and, in
 common queries, values with a NUL (422) and `LIKE` patterns that use
-the escape character other than before `%`, `_`, or itself (372),
+the escape character other than before `%`, `_`, or itself (375),
 which databases read differently.
 
-Common queries, before and after this run's additions: names in 12
+Common queries, before and after the previous round of additions: names in 12
 cells, now 24 (a name alone, beside five together), the 24 pair cells,
 and 12 value positions in 4 templates rendered 20 ways, now 17 in 6
 templates rendered 36 ways (beside words and after comments, and each
 also as canonical common SQL).
 
-Not yet run: Superviz25-SQL, whose host (Zenodo) the dev container's
-firewall doesn't reach yet, and MySQL and MariaDB servers as readers.
+Not yet run: MySQL and MariaDB servers as readers.

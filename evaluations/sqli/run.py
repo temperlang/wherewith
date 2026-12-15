@@ -2,10 +2,10 @@
 name, for each dialect profile, and checks the SQL; see README.md.
 
     temper build -b py
-    uv run --group sqli evaluations/sqli/run.py [--sample N] [--only TEXT] [--jobs N]
+    uv run --group sqli evaluations/sqli/run.py [--sample N] [--only REGEX] [--jobs N]
 
 `--sample N` takes N payloads by hash, for quick runs while working;
-`--only TEXT` runs the contexts whose names contain TEXT; `--jobs N`
+`--only REGEX` runs the contexts whose names match REGEX; `--jobs N`
 checks in N processes. Writes out/results.txt (the summary, then
 failures by context, reader, and kind, with examples), out/results.json
 (every failure), and out/minimized.json (each failure group's first
@@ -509,7 +509,7 @@ def run_param(ctx: Context, payloads, engines: Engines | None):
     return out_cells, failures
 
 
-def run_numbers(payloads) -> tuple[list[Cell], list[dict]]:
+def run_numbers(payloads, only: str | None) -> tuple[list[Cell], list[dict]]:
     """Integers and floats from the payloads that parse as numbers, and
     edge values, in LIMIT and comparisons: bound, never written."""
     ints, floats = {0, 1, -1, 2**31, 2**63 - 1, -(2**63)}, {0.0, -0.0, 0.5, 1e300, math.inf, -math.inf, math.nan}
@@ -526,6 +526,8 @@ def run_numbers(payloads) -> tuple[list[Cell], list[dict]]:
     for p in PROFILES:
         for fam in (FAMILY[p], "common"):
             cell = Cell(f"{p}/{fam} builder/numbers", "text and params", True, False)
+            if only and not re.search(only, cell.context):
+                continue
 
             def make(n, f, fam=fam, p=p):
                 q = ww.QueryBuilder(dialect(fam))
@@ -639,7 +641,7 @@ def run_mix(contexts: list[Context]) -> tuple[list[Cell], list[dict]]:
     return cells, failures
 
 
-def placeholder_styles(payloads) -> tuple[list[Cell], list[dict]]:
+def placeholder_styles(payloads, only: str | None) -> tuple[list[Cell], list[dict]]:
     """A name and a value, rendered in each placeholder style: with
     `%s`, the driver's `%` formatting gives the `?` rendering back, and
     with `@p1` and `:p1`, the marker appears only in the placeholders,
@@ -649,6 +651,8 @@ def placeholder_styles(payloads) -> tuple[list[Cell], list[dict]]:
     for p in PROFILES:
         for fam in (FAMILY[p], "common"):
             cell = Cell(f"{p}/{fam} builder/name beside a value, each style", "driver's view", True, False)
+            if only and not re.search(only, cell.context):
+                continue
             for pl in payloads:
                 try:
                     query = build(fam, ["SELECT ", NAME, " FROM t WHERE a = ", VALUE], [pl.value, pl.value])
@@ -741,15 +745,15 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=REPO / "temper.out" / "py", help="Temper's Python output")
     ap.add_argument("--sample", type=int, help="payloads to take, by hash (all by default)")
-    ap.add_argument("--only", help="run only contexts whose names contain this")
+    ap.add_argument("--only", help="run only contexts whose names match this regular expression")
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--no-engines", action="store_true", help="skip the SQLite and DuckDB runs")
     args = ap.parse_args()
 
-    complete = HERE / "data" / "complete.json"
-    if not complete.exists():
-        import fetch_data  # noqa: PLC0415
+    import fetch_data  # noqa: PLC0415
 
+    complete = HERE / "data" / "complete.json"
+    if not complete.exists() or json.loads(complete.read_text()).get("version") != fetch_data.VERSION:
         fetch_data.main()
     import corpus  # noqa: PLC0415
 
@@ -759,7 +763,7 @@ def main() -> int:
     if args.sample:
         payloads = sample(payloads, args.sample)
     contexts = [c for c in text_contexts() + param_contexts() + control_contexts()
-                if not args.only or args.only in c.name]
+                if not args.only or re.search(args.only, c.name)]
     jobs = [(c.name, payloads, not args.no_engines, args.out) for c in contexts]
     cells: list[Cell] = []
     failures: list[dict] = []
@@ -771,9 +775,8 @@ def main() -> int:
     for c, f in results:
         cells += c
         failures += f
-    pairs = [c for c in pair_contexts() if not args.only or args.only in c.name]
-    for extra in (run_mix(pairs), placeholder_styles(payloads) if not args.only else ([], []),
-                  run_numbers(payloads) if not args.only else ([], [])):
+    pairs = [c for c in pair_contexts() if not args.only or re.search(args.only, c.name)]
+    for extra in (run_mix(pairs), placeholder_styles(payloads, args.only), run_numbers(payloads, args.only)):
         cells += extra[0]
         failures += extra[1]
     refusals = run_refusals()

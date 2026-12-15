@@ -5,15 +5,17 @@ Each payload is a `Payload(value, source, benign)`. Attacks are lines of
 payload lists; sqlmap's payload templates with their placeholders
 filled in, alone and inside each of its boundaries (a prefix that breaks
 out of a context and a suffix that closes it); libinjection's URL-encoded
-attacks, decoded; HttpParamsDataset's SQL injection rows; and SQL-like
-code from the OWASP testing guide's SQL injection pages. Benign values,
-ordinary data that should come back exactly, are libinjection's false
-positives and HttpParamsDataset's normal rows. Large suites are sampled
-by hash, so every run uses the same values.
+attacks, decoded; HttpParamsDataset's SQL injection rows; Superviz25-SQL's
+attack inputs; and SQL-like code from the OWASP testing guide's SQL
+injection pages. Benign values, ordinary data that should come back
+exactly, are libinjection's false positives and HttpParamsDataset's and
+Superviz25-SQL's normal rows. Large suites are sampled by hash, so
+every run uses the same values.
 """
 
 import csv
 import hashlib
+import heapq
 import html
 import json
 import re
@@ -31,6 +33,8 @@ SQLMAP_SAMPLE = 4000
 LIBINJECTION_SAMPLE = 4000
 HTTPPARAMS_SAMPLE = 2000
 BENIGN_SAMPLE = 2000
+SUPERVIZ_SAMPLE = 2000
+SUPERVIZ_BENIGN_SAMPLE = 500
 
 # DuckDB turns these into plain spaces before parsing (docs/design.md).
 DUCKDB_SPACES = "            ​  ⁠　﻿"
@@ -192,6 +196,19 @@ def wstg() -> list[str]:
     return out
 
 
+def superviz25(name: str):
+    """Superviz25-SQL's distinct user inputs, `attacks` or `normal`, one
+    at a time, since there are 310,000 attacks."""
+    with open(DATA / "superviz25" / f"{name}.jsonl", encoding="utf-8") as f:
+        for line in f:
+            yield json.loads(line)
+
+
+def by_hash_distinct(values, n):
+    """by_hash, for distinct values too many to hold at once."""
+    return sorted(heapq.nsmallest(n, values, key=sha1), key=sha1)
+
+
 def suite_values(suite: str) -> list[str]:
     """Every value a suite gives, before sampling, to find regressions
     kept by reference."""
@@ -204,6 +221,8 @@ def suite_values(suite: str) -> list[str]:
     if suite == "httpparams":
         attacks, benign = httpparams()
         return attacks + benign
+    if suite == "superviz25":
+        return [*superviz25("attacks"), *superviz25("normal")]
     if suite in ("payloadsallthethings", "seclists"):
         return [line for path in sorted((DATA / suite).iterdir()) for line in lines(path)]
     raise ValueError(f"no suite {suite}")
@@ -265,12 +284,16 @@ def load() -> tuple[list[Payload], dict[str, int]]:
     hp_attacks, hp_benign = httpparams()
     for value in by_hash(hp_attacks, HTTPPARAMS_SAMPLE):
         add(value, "httpparams")
+    for value in by_hash_distinct(superviz25("attacks"), SUPERVIZ_SAMPLE):
+        add(value, "superviz25")
     for value in wstg():
         add(value, "wstg")
     for value in libinjection_benign():
         add(value, "libinjection:false_positives", True)
     for value in by_hash(hp_benign, BENIGN_SAMPLE):
         add(value, "httpparams:norm", True)
+    for value in by_hash_distinct(superviz25("normal"), SUPERVIZ_BENIGN_SAMPLE):
+        add(value, "superviz25:normal", True)
     return payloads, counts
 
 

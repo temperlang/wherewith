@@ -3,7 +3,7 @@ name: sqli
 # The SQL injection evaluation (evaluations/sqli/), on a sample of 300
 # payloads: nightly, only when the library or the evaluation changed
 # since the last successful run, and by hand. It downloads its suites
-# from GitHub, so it isn't part of the test workflow.
+# from GitHub and Zenodo, so it isn't part of the test workflow.
 
 on:
   schedule:
@@ -94,6 +94,12 @@ jobs:
 
       - name: Build the Python library
         run: temper build -b py
+      # The suites, pinned in fetch_data.py, so Superviz25-SQL's 300 MB
+      # of attack rows come from Zenodo only when the pins change.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: evaluations/sqli/data
+          key: sqli-data-${{ hashFiles('evaluations/sqli/fetch_data.py') }}
       # Fails if anything fails where a profile is documented to be safe.
       - name: Evaluate
         env:
