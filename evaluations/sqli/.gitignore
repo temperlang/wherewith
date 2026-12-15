@@ -1,0 +1,5 @@
+# Downloaded suites, sqlmap's GPL-2.0 payloads among them: never commit.
+/data/
+# Outputs, which quote suite payloads.
+/out/
+__pycache__/

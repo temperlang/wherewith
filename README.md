@@ -115,6 +115,12 @@ whole API, in each language and in Temper, is in
 [`demos/tour/`](demos/README.md#tour). CI checks that every version of
 each prints the same text.
 
+An SQL injection evaluation, which puts published attack payloads in
+every place the API takes a value or a name, for each database and
+setting, and reads the results with each database's parser, is in
+[`evaluations/sqli/`](evaluations/sqli/README.md). It downloads its
+corpora, so CI doesn't run it.
+
 ### Site
 
 [The site](site/) is one static page: a common query and what each
