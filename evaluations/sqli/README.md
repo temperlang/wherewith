@@ -184,8 +184,8 @@ DuckDB runs, the parameter contexts, and the profile-by-setting matrix.
 
 ## Results
 
-Wherewith's `sqli-bench` branch on 2026-12-04, built to Python with
-Temper at `9672d646` (the commit CI pins): 14,396 values (11,982
+Wherewith's `sqli-bench` branch on 2026-12-15, built to Python with
+Temper at `a76209762` (the commit CI pins): 14,396 values (11,982
 attacks and 2,414 ordinary), 232 context and setting cells, in 7.4
 minutes with `--jobs 2`, at most 163 MiB a process. No failures where a
 profile's assumptions hold.

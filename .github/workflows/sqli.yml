@@ -17,7 +17,7 @@ permissions:
 
 env:
   # The same pin as the test workflow; bump both together.
-  TEMPEST_COMMIT: 9672d646c876f8f7fcbc7d8702a0a12d03c375dd
+  TEMPEST_COMMIT: a76209762d2a3cfbed642d07a80b9666edfbeb34
 
 jobs:
   # Whether anything the evaluation reads changed since the last

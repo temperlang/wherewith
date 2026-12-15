@@ -11,6 +11,10 @@ failures by context, reader, and kind, with examples), out/results.json
 (every failure), and out/minimized.json (each failure group's first
 payload, shortened while it still fails the same way). Exits 1 if a
 context fails in a setting its profile is documented to be safe in.
+
+Adapted from the team's internal SQL-tag injection evaluation: its
+suites, pinned refs, sqlmap expansion, token checks, MySQL-mode readers,
+and regression license policy.
 """
 
 import argparse

@@ -17,7 +17,7 @@ with `?`.
 `checkTemplate` builds a query for a dialect, and says `ok` or what's
 wrong with it.
 
-    let checkTemplate(d: Dialect, build: fn (QueryBuilder): Void): String {
+    let checkTemplate(d: Dialect, build: Consumer<QueryBuilder>): String {
       let b = new QueryBuilder(d);
       build(b);
       let built = do { b.build(); true } orelse false;
