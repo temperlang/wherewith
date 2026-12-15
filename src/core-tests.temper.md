@@ -78,8 +78,16 @@ quotes, comment starts, line breaks, and characters above U+FFFF.
       let long = input.toString();
       assert(str(Dialect.sqlite, long) == "'${forSqlite.toString()}'");
       assert(str(Dialect.mysql, long) == "'${forMysql.toString()}'");
-      assert(str(Dialect.postgres, long) == "'${forSqlite.toString()}'");
+      assert(str(Dialect.postgres, long) == "E'${forMysql.toString()}'");
       assert(str(Dialect.duckdb, long) == "'${forSqlite.toString()}'");
+    }
+
+The common dialect writes a backslash as it is, with no `E` prefix:
+its strings are the shared core's.
+
+    test("common strings keep backslashes plain") {
+      assert(str(Dialect.common, "\\") == "'\\'");
+      assert(str(Dialect.common, "a\\'b") == "'a\\''b'");
     }
 
 Lone surrogates exist only where strings are UTF-16 (C#, Java, and

@@ -283,7 +283,16 @@ token, written `${…}` for positions.
       public hole(kind: Int): String? {
         problem = null;
         let tokenKind = if (kind == holeName) { tokenNameHole } else { tokenValueHole };
-        let token = new CommonToken(tokenKind, -1, String.begin, String.begin, line, column, offset, "");
+        let token: CommonToken = {
+          kind: tokenKind,
+          run: -1,
+          begin: String.begin,
+          end: String.begin,
+          line,
+          column,
+          offset,
+          word: "",
+        };
         read += 4;
         add(token, read);
         if (nested == 0) {
@@ -299,7 +308,19 @@ A nested query: `beginQuery`, then its parts, as text and holes, then
 
       public beginQuery(): Void {
         problem = null;
-        add(new CommonToken(tokenQueryStart, -1, String.begin, String.begin, line, column, offset, ""), read);
+        add(
+          {
+            kind: tokenQueryStart,
+            run: -1,
+            begin: String.begin,
+            end: String.begin,
+            line,
+            column,
+            offset,
+            word: "",
+          },
+          read,
+        );
         if (nested == 0) { pieces.add(holeMark); }
         nested += 1;
       }
@@ -310,7 +331,19 @@ A nested query: `beginQuery`, then its parts, as text and holes, then
           report("nested query ends inside a quote or comment", line, column, offset);
           state = lexCode;
         }
-        add(new CommonToken(tokenQueryEnd, -1, String.begin, String.begin, line, column, offset, ""), read);
+        add(
+          {
+            kind: tokenQueryEnd,
+            run: -1,
+            begin: String.begin,
+            end: String.begin,
+            line,
+            column,
+            offset,
+            word: "",
+          },
+          read,
+        );
         nested -= 1;
         if (nested == 0) {
           column += 4;

@@ -498,7 +498,7 @@ default `mysql` profile among its targets.
     test("common rendering of strings") {
       let q = checkedQuery([Dialect.mysqlNoBackslashEscapes, Dialect.postgres], "SELECT 'C:\\temp' AS p");
       assert(render(q, Dialect.mysqlNoBackslashEscapes, PlaceholderStyle.question) == "SELECT 'C:\\temp' AS `p`");
-      assert(render(q, Dialect.postgres, PlaceholderStyle.question) == "SELECT 'C:\\temp' AS \"p\"");
+      assert(render(q, Dialect.postgres, PlaceholderStyle.question) == "SELECT E'C:\\\\temp' AS \"p\"");
       assert(q.renderProblem(Dialect.mysql, PlaceholderStyle.question) ==
         "common query checked for mysqlNoBackslashEscapes, postgres, not mysql");
       // The MySQL lexer refuses a backslash before a closing quote,

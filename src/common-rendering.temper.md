@@ -123,15 +123,44 @@ Where each database puts nulls without `NULLS`: as the smallest values
     let commonTarget(dialect: Dialect): CommonTarget {
       let lexing = lexingName(dialect);
       if (lexing == "sqlite") {
-        new CommonTarget(dialect, ["", "INTEGER", "REAL", "TEXT"], "LENGTH", false, false, nullsSmallest, "-1")
+        {
+          dialect,
+          castNames: ["", "INTEGER", "REAL", "TEXT"],
+          lengthName: "LENGTH",
+          concatCall: false,
+          castsUnknown: false,
+          nulls: nullsSmallest,
+          noLimit: "-1",
+        }
       } else if (lexing == "postgres") {
-        new CommonTarget(dialect, ["", "BIGINT", "DOUBLE PRECISION", "TEXT"], "LENGTH", false, true, nullsLargest, "")
+        {
+          dialect,
+          castNames: ["", "BIGINT", "DOUBLE PRECISION", "TEXT"],
+          lengthName: "LENGTH",
+          concatCall: false,
+          castsUnknown: true,
+          nulls: nullsLargest,
+          noLimit: "",
+        }
       } else if (lexing == "mysql") {
-        new CommonTarget(
-          dialect, ["", "SIGNED", "DOUBLE", "CHAR"], "CHAR_LENGTH", true, false, nullsEmulated,
-          "18446744073709551615",
-        )
+        {
+          dialect,
+          castNames: ["", "SIGNED", "DOUBLE", "CHAR"],
+          lengthName: "CHAR_LENGTH",
+          concatCall: true,
+          castsUnknown: false,
+          nulls: nullsEmulated,
+          noLimit: "18446744073709551615",
+        }
       } else {
-        new CommonTarget(dialect, ["", "BIGINT", "DOUBLE", "VARCHAR"], "LENGTH", false, false, nullsWritten, "")
+        {
+          dialect,
+          castNames: ["", "BIGINT", "DOUBLE", "VARCHAR"],
+          lengthName: "LENGTH",
+          concatCall: false,
+          castsUnknown: false,
+          nulls: nullsWritten,
+          noLimit: "",
+        }
       }
     }

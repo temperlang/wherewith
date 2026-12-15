@@ -70,19 +70,21 @@
             <p>
               MySQL and MariaDB read <code>\</code> in a string as an
               escape, unless <code>NO_BACKSLASH_ESCAPES</code> is on.
-              SQLite, DuckDB, and PostgreSQL (with
-              <code>standard_conforming_strings</code> on, its default)
-              read it as text.
+              PostgreSQL does too, in plain strings, with
+              <code>standard_conforming_strings</code> off. SQLite and
+              DuckDB read it as text.
             </p>
             <p>
               <strong>If ignored,</strong> a string quoted the standard way
-              can go on past its closing quote in MySQL, since
-              <code>\'</code> is a quote inside the string.
+              can go on past its closing quote, since <code>\'</code> is
+              a quote inside the string.
             </p>
             <p>
-              <strong>Wherewith</strong> escapes backslashes only in the
-              <code>mysql</code> profile, and refuses a MySQL template
-              whose strings the two modes would end in different places.
+              <strong>Wherewith</strong> escapes backslashes in the
+              <code>mysql</code> profile, and in PostgreSQL's
+              <code>E'…'</code> strings, which read them the same in either
+              setting. It refuses a MySQL template whose strings the two
+              modes would end in different places.
               A common query refuses <code>\</code> in its strings while
               MySQL is a target: bind that text as a value instead.
             </p>

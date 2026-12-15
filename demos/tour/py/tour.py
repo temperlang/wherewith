@@ -207,7 +207,7 @@ b = QueryBuilder(Dialect.common)
 b.targets = [Dialect.postgres, Dialect.sqlite]
 b.append_safe("SELECT 'C:\\temp' AS p")
 q = b.build()
-print("for postgres and sqlite: " + q.render(Dialect.postgres, PlaceholderStyle.dollar_numbered).sql)
+print("checked for postgres and sqlite, for postgres: " + q.render(Dialect.postgres, PlaceholderStyle.dollar_numbered).sql)
 print("for mysql: " + q.render_problem(Dialect.mysql, PlaceholderStyle.percent_s))
 # end snippet
 

@@ -221,7 +221,7 @@ b = new QueryBuilder(Dialect.Common);
 b.Targets = new List<Dialect> { Dialect.Postgres, Dialect.Sqlite };
 b.AppendSafe(@"SELECT 'C:\temp' AS p");
 q = b.Build();
-Console.WriteLine("for postgres and sqlite: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered).Sql);
+Console.WriteLine("checked for postgres and sqlite, for postgres: " + q.Render(Dialect.Postgres, PlaceholderStyle.DollarNumbered).Sql);
 Console.WriteLine("for mysql: " + q.RenderProblem(Dialect.Mysql, PlaceholderStyle.PercentS));
 // end snippet
 

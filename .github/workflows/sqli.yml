@@ -1,0 +1,117 @@
+name: sqli
+
+# The SQL injection evaluation (evaluations/sqli/), on a sample of 300
+# payloads: nightly, only when the library, the evaluation, or this
+# workflow changed since the last successful run, and by hand. It
+# downloads its suites from GitHub and Zenodo, so it isn't part of the
+# test workflow.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # To find the last successful run.
+  actions: read
+
+env:
+  # The same pin as the test workflow; bump both together.
+  TEMPEST_COMMIT: a76209762d2a3cfbed642d07a80b9666edfbeb34
+
+jobs:
+  # Whether anything the evaluation reads changed since the last
+  # successful run on this branch. A run by hand always runs.
+  changed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.diff.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          last=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow sqli.yml --branch "$BRANCH" \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+          if [ "$EVENT" != schedule ] || [ -z "$last" ] || ! git cat-file -e "$last^{commit}" 2>/dev/null; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$last" HEAD -- src evaluations/sqli pyproject.toml uv.lock .github/workflows/sqli.yml; then
+            echo "Nothing changed since $last."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  evaluate:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The compiler, cached by commit as the test workflow caches it.
+      - id: cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/temper-bin
+          key: tempest-${{ runner.os }}-${{ env.TEMPEST_COMMIT }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: temperlang/temper
+          ref: ${{ env.TEMPEST_COMMIT }}
+          path: tempest
+          persist-credentials: false
+          fetch-depth: 0
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@cfcaf53ba4c621917ec7f78a66bff7a8848ddad4 # 1.85.0 branch, 2026-10-16
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Build the compiler
+        working-directory: tempest
+        run: |
+          cargo build --locked --release -p tempest
+          mkdir -p "$RUNNER_TEMP/temper-bin"
+          cp target/release/temper "$RUNNER_TEMP/temper-bin/"
+      # Temper builds every Temper file under the workspace.
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: rm -rf tempest
+      - name: Get Temper
+        run: echo "$RUNNER_TEMP/temper-bin" >> "$GITHUB_PATH"
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      - name: Build the Python library
+        run: temper build -b py
+      # The suites, pinned in fetch_data.py, so Superviz25-SQL's 300 MB
+      # of attack rows come from Zenodo only when the pins change. Saved
+      # below even when the evaluation fails.
+      - id: data
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: evaluations/sqli/data
+          key: sqli-data-${{ hashFiles('evaluations/sqli/fetch_data.py') }}
+      # Fails if anything fails where a profile is documented to be safe,
+      # if Wherewith crashes, or if the checks may have gone vacuous.
+      - name: Evaluate
+        env:
+          UV_PYTHON: "3.11"
+        run: uv run --locked --group sqli evaluations/sqli/run.py --sample 300 --jobs 2
+      # Only a complete download: fetch_data.py writes complete.json last.
+      - if: always() && steps.data.outputs.cache-hit != 'true' && hashFiles('evaluations/sqli/data/complete.json') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: evaluations/sqli/data
+          key: ${{ steps.data.outputs.cache-primary-key }}

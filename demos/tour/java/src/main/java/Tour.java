@@ -233,7 +233,7 @@ public class Tour {
         b.setTargets(List.of(Dialect.getPostgres(), Dialect.getSqlite()));
         b.appendSafe("SELECT 'C:\\temp' AS p");
         q = b.build();
-        System.out.println("for postgres and sqlite: " + q.render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql());
+        System.out.println("checked for postgres and sqlite, for postgres: " + q.render(Dialect.getPostgres(), PlaceholderStyle.getDollarNumbered()).getSql());
         System.out.println("for mysql: " + q.renderProblem(Dialect.getMysql(), PlaceholderStyle.getPercentS()));
         // end snippet
 
