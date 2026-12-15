@@ -99,10 +99,12 @@ documents a difference, and random ones checked against SQLite.
 
 CI runs the tests on the interpreter and every backend for pull
 requests and pushes to `main`, with Temper's new compiler built from a
-pinned commit (`TEMPEST_COMMIT` in `.github/workflows/test.yml`), and
-the round trips with
-Python 3.11: SQLite and DuckDB in the `py` job, and PostgreSQL,
-MariaDB, and MySQL as service containers in the `engines` job. Source
+pinned commit (`TEMPEST_COMMIT` in `.github/workflows/test.yml`, and
+`sqli.yml` beside it), and the round trips with Python 3.11: SQLite
+and DuckDB in the `py` job, and PostgreSQL, MariaDB, and MySQL as
+service containers in the `engines` job. `sqli.yml` runs the
+SQL injection evaluation on a sample nightly, when `src/` or the
+evaluation changed, and by hand. Source
 files in `src/` are literate Markdown: `core.temper.md` has what every dialect
 shares, `query.temper.md` the query and its builder,
 and each database has its own file (`sqlite`, `postgres`, `mysql`, and
@@ -119,7 +121,7 @@ An SQL injection evaluation, which puts published attack payloads in
 every place the API takes a value or a name, for each database and
 setting, and reads the results with each database's parser, is in
 [`evaluations/sqli/`](evaluations/sqli/README.md). It downloads its
-corpora, so CI doesn't run it.
+corpora, so CI's tests don't run it; a nightly workflow runs a sample.
 
 ### Site
 

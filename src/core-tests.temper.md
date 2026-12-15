@@ -78,7 +78,7 @@ quotes, comment starts, line breaks, and characters above U+FFFF.
       let long = input.toString();
       assert(str(Dialect.sqlite, long) == "'${forSqlite.toString()}'");
       assert(str(Dialect.mysql, long) == "'${forMysql.toString()}'");
-      assert(str(Dialect.postgres, long) == "'${forSqlite.toString()}'");
+      assert(str(Dialect.postgres, long) == "E'${forMysql.toString()}'");
       assert(str(Dialect.duckdb, long) == "'${forSqlite.toString()}'");
     }
 

@@ -8,9 +8,11 @@ profile's documented assumptions are the ones that matter: outside them,
 the same checks find breakouts.
 
 It's an evaluation, not a test: it downloads third-party corpora at run
-time and takes a few minutes, so CI doesn't run it. It runs on the
-Python build, since the best stand-ins for the databases' parsers are
-Python packages.
+time and takes a few minutes, so the test workflow doesn't run it.
+`.github/workflows/sqli.yml` runs it with `--sample 300` nightly, when
+`src/`, this directory, `pyproject.toml`, or `uv.lock` changed since its
+last successful run, and by hand. It runs on the Python build, since
+the best stand-ins for the databases' parsers are Python packages.
 
 ## Run it
 
@@ -38,8 +40,8 @@ in each setting that changes where a literal ends:
 | Profile | Read by | Profile's assumptions hold |
 | --- | --- | --- |
 | `sqlite` | [SQLGlot](https://github.com/tobymao/sqlglot)'s SQLite dialect, and SQLite itself (Python's `sqlite3`) | always |
-| `postgres` | [pglast](https://github.com/lelit/pglast), which is PostgreSQL's own parser (libpg_query) | with `standard_conforming_strings` on |
-| | SQLGlot's PostgreSQL dialect with `\` escapes | not with it off |
+| `postgres` | [pglast](https://github.com/lelit/pglast), which is PostgreSQL's own parser (libpg_query), with `standard_conforming_strings` on | always |
+| | SQLGlot's PostgreSQL dialect with `\` escapes, as with it off | always |
 | `mysql` | SQLGlot's MySQL dialect, in its default mode, `NO_BACKSLASH_ESCAPES`, `ANSI_QUOTES`, and both | in every mode |
 | `mysqlNoBackslashEscapes` | the same four | only with `NO_BACKSLASH_ESCAPES` |
 | `duckdb` | DuckDB itself: its tokenizer, its parser's tree (`json_serialize_sql`), and running the query | always |
@@ -52,9 +54,9 @@ wrong.
 The contexts, for each profile:
 
 - **Written into the SQL:** `quoteString` and `quoteName`; a name in a
-  hole of the profile's own builder; and five names in one common
-  query (`SELECT ${a}.${b} AS ${c} FROM ${d} … ORDER BY ${e}`),
-  rendered for the profile. SQLite and DuckDB also run the quoted
+  hole of the profile's own builder, and of a common query; and five
+  names in one common query (`SELECT ${a}.${b} AS ${c} FROM ${d} …
+  ORDER BY ${e}`), rendered for the profile. SQLite and DuckDB also run the quoted
   strings and names, and must give back exactly the value.
 - **Bound as parameters:** values in each builder's templates: after
   `=`, in `IN (…)`, `LIKE` patterns, `VALUES (…)`, `UPDATE … SET`,
@@ -62,7 +64,8 @@ The contexts, for each profile:
   each kind of comment, and, for PostgreSQL and DuckDB, before `::text`,
   in `ARRAY[…]`, and after `->>`; and integers and floats from the
   payloads, with edge values, in `LIMIT`, `OFFSET`, and comparisons.
-  Each common template is built once and rendered for every profile.
+  Each common template is built once and rendered for every profile,
+  and as canonical common SQL.
   The SQL must be exactly the baseline's, and the parameters exactly
   the values; SQLite and DuckDB bind and return each value.
 - **Pairs:** two name holes side by side and around a `.`, with each
@@ -75,6 +78,15 @@ The contexts, for each profile:
 - **Holes that must be refused:** in each builder, a hole in a string,
   a name, a comment, a dollar quote, after a stray placeholder, and the
   like must be a template problem.
+- **Common queries** get the same positions as the builders, where
+  common SQL has them: names alone, five together, in pairs, and
+  beside a value in each style; values after `=`, in `IN (…)`, `LIKE`
+  with `ESCAPE`, `VALUES`, `SET`, `BETWEEN`, `CASE`, `COALESCE`, `||`,
+  `CAST`, `IS NULL`, `NOT LIKE`, and after each kind of comment; and
+  the numbers. Each renders for every profile, read in each setting
+  as that profile's own builder's output is. What's left out is SQL
+  common queries refuse: `::`, `ARRAY[…]`, `->>`, `#` comments, a word
+  such as `E` before a value, and text in arithmetic.
 - **Controls:** naive formatting into `'…'` and a quoted name, and
   `SqlValue.toString` (which is for reading only), to show that the
   checks catch breakouts.
@@ -112,7 +124,10 @@ why, by context.
   backslash escapes by mode), but isn't the server. MariaDB's lexer
   isn't checked separately.
 - PostgreSQL with `standard_conforming_strings` off is SQLGlot, since
-  libpg_query doesn't take the setting.
+  libpg_query doesn't take the setting. SQLGlot reads `E'…'` as a byte
+  string; it's compared as text, as PostgreSQL reads it. The
+  PostgreSQL round trip (`tests/engines/`) checks quoted strings with
+  the setting off on the real server.
 - Character sets: outputs are checked as text, as a driver encoding for
   the connection's character set delivers them (see the design's
   `utf8mb4` note).
@@ -169,19 +184,21 @@ DuckDB runs, the parameter contexts, and the profile-by-setting matrix.
 
 ## Results
 
-Wherewith `main` at `80c638f`, built to Python with Temper at
-`9672d646` (the commit CI pins), on 2026-12-03: 14,396 values (11,982
-attacks and 2,414 ordinary), 204 context and setting cells, in 7.5
-minutes with `--jobs 2`, at most 164 MiB a process.
+Wherewith's `sqli-bench` branch on 2026-12-04, built to Python with
+Temper at `9672d646` (the commit CI pins): 14,396 values (11,982
+attacks and 2,414 ordinary), 232 context and setting cells, in 7.4
+minutes with `--jobs 2`, at most 163 MiB a process. No failures where a
+profile's assumptions hold.
 
 | What | Result |
 | --- | --- |
-| Values in every value position, every builder, every profile | always bound: the SQL is the baseline's exactly, and the parameters exactly the values; SQLite and DuckDB return every value exactly, in each style they take |
+| Values in every value position, every builder and common query, every profile | always bound: the SQL is the baseline's exactly, and the parameters exactly the values; SQLite and DuckDB return every value exactly, in each style they take |
 | `quoteString`, every profile, where its assumptions hold | no failures; every value preserved, except under `NO_BACKSLASH_ESCAPES`, where `mysql`'s escapes come back doubled (543 values, 2 of them ordinary), as designed |
-| `quoteName` and names in builder holes, every profile and setting | no failures; every name preserved (SQLite and DuckDB agree), including pairs of pieces side by side and around a `.` |
+| `postgres` `quoteString`, `standard_conforming_strings` on and off | no failures; every value preserved in both, since a string with a `\` is written `E'…'` (before that, 107 values broke out with the setting off, such as `\'-- `) |
+| `quoteName` and names in builder and common query holes, every profile and setting | no failures; every name preserved (SQLite and DuckDB agree), including pairs of pieces side by side and around a `.` |
+| A name beside a value, in each placeholder style | no failures: `%s` formats back to the `?` rendering, and a name holding `@` or `:` is refused in its named style by every builder (before, 528 values each slipped through database builders) |
 | Holes in quotes, comments, and beside placeholders | refused by every builder (37 cases) |
-| `postgres` `quoteString` with `standard_conforming_strings` off, `mysqlNoBackslashEscapes` without that mode | fail, as documented: 107 values each, such as `\'-- ` |
-| `@p1` and `:p1` styles, a name holding the marker | **fail** in every database's builder (528 values each); the common builder refuses them |
+| `mysqlNoBackslashEscapes` without that mode | fails, as documented: 107 values, such as `\'-- ` |
 | Controls: naive formatting, and `SqlValue.toString` | fail everywhere, as expected; `toString` only where doubling `'` isn't enough: MySQL's backslashes, `standard_conforming_strings` off, and NUL in PostgreSQL |
 
 Refused, by design: NUL (except in `mysql` strings) and lone
@@ -193,19 +210,11 @@ common queries, values with a NUL (422) and `LIKE` patterns that use
 the escape character other than before `%`, `_`, or itself (372),
 which databases read differently.
 
-**The one finding:** a named placeholder style's marker is refused
-anywhere in a query's text, "even inside quotes", but a database
-builder's names aren't checked, only its text:
+Common queries, before and after this run's additions: names in 12
+cells, now 24 (a name alone, beside five together), the 24 pair cells,
+and 12 value positions in 4 templates rendered 20 ways, now 17 in 6
+templates rendered 36 ways (beside words and after comments, and each
+also as canonical common SQL).
 
-    let b = new QueryBuilder(Dialect.postgres);
-    b.appendSafe("SELECT "); b.append(Identifier.named(":p1") orelse panic());
-    b.appendSafe(" FROM t WHERE a = "); b.append("x");
-    b.build().render(Dialect.postgres, PlaceholderStyle.colonNamed);
-    // SELECT ":p1" FROM t WHERE a = :p1, where the rule says it bubbles
-
-A common query writes its names into its text, so it's refused there.
-No value escapes its literal either way; it matters only for a driver
-that looks for names without skipping quoted ones.
-
-Not yet run: Superviz25-SQL (its download host wasn't reachable from
-where this ran), and MySQL and MariaDB servers as readers.
+Not yet run: Superviz25-SQL, whose host (Zenodo) the dev container's
+firewall doesn't reach yet, and MySQL and MariaDB servers as readers.

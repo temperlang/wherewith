@@ -388,7 +388,7 @@ The same as `demos/tour/expected.txt`.
       "SELECT "id", "title" FROM "orders" ORDER BY "created" NULLS FIRST LIMIT $1 OFFSET $2
       "SELECT "id", "title" FROM "orders" WHERE "title" LIKE (CAST($1 AS TEXT) || '%') ESCAPE '!' ORDER BY "created" NULLS FIRST LIMIT $2 OFFSET $3
       "SELECT "id", "title" FROM "orders" WHERE "total" >= $1 ORDER BY "total" DESC NULLS LAST LIMIT $2 OFFSET $3
-      "for postgres and sqlite: SELECT 'C:\\temp' AS "p"
+      "for postgres and sqlite: SELECT E'C:\\\\temp' AS "p"
       "for mysql: common query checked for postgres, sqlite, not mysql
       "
       "## 7. Placeholders for each driver
@@ -408,7 +408,7 @@ The same as `demos/tour/expected.txt`.
       "## 9. Quoting by hand
       "mysql name: `my ``table```
       "mysql string: 'it''s \\\\ fine'
-      "postgres string: 'it''s \\ fine'
+      "postgres string: E'it''s \\\\ fine'
       "postgres, 64-byte name: name longer than 63 UTF-8 bytes
       "postgres, NUL in a string: refused, NUL in string
       "Identifier, 64 bytes: refused, name longer than 63 UTF-8 bytes

@@ -1,5 +1,28 @@
 # PostgreSQL Tests
 
+A string with a backslash is written as an escape string, `E'…'`, with
+the backslash doubled, so it reads the same whether
+`standard_conforming_strings` is on or off. A quote is still doubled,
+never `\'`, which `backslash_quote` can refuse. Others stay plain.
+
+    test("postgres strings read the same in every setting") {
+      let d = Dialect.postgres;
+      assert(str(d, "it's") == "'it''s'");
+      assert(str(d, "\\") == "E'\\\\'");
+      assert(str(d, "it's \\") == "E'it''s \\\\'");
+      assert(str(d, "\\'") == "E'\\\\'''");
+      assert(str(d, "a\\\\b") == "E'a\\\\\\\\b'");
+      // Only `\` is escaped there: the rest stays as it is.
+      assert(str(d, "\\n${u(0x1A)}%") == "E'\\\\n${u(0x1A)}%'");
+      assert(str(d, "a\\${u(0)}") == "(fails)");
+      // A template can hold them, and render them, in any style.
+      let b = new QueryBuilder(d);
+      b.appendSafe("SELECT ${str(d, "x\\'")} AS s WHERE a = ");
+      b.appendInt(1);
+      let q = b.build() orelse panic();
+      assert(render(q, d, PlaceholderStyle.dollarNumbered) == "SELECT E'x\\\\''' AS s WHERE a = $1");
+    }
+
     test("postgres queries") {
       let col = Identifier.named("name") orelse panic();
       let q = postgres"SELECT ${col}::text FROM t WHERE a @> ${"{1}"} AND b = ${true}";

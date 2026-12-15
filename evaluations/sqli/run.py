@@ -146,6 +146,8 @@ def text_contexts() -> list[Context]:
                     engine="name"),
             Context(f"{p}/{f} builder/name", p, "text", 1,
                     lambda v, p=p, f=f: render(build(f, ["SELECT ", NAME, " FROM t WHERE b = 1"], v), p)),
+            Context(f"{p}/common builder/name", p, "text", 1,
+                    lambda v, p=p: render(build("common", ["SELECT ", NAME, " FROM t WHERE b = 1"], v), p)),
             Context(f"{p}/common builder/names everywhere", p, "text", 5,
                     lambda v, p=p: render(build("common", [
                         "SELECT ", NAME, ".", NAME, " AS ", NAME, " FROM ", NAME,
@@ -179,6 +181,10 @@ def param_templates(family: str) -> list[tuple[str, list]]:
                              VALUE, ", 'd') || ", VALUE, " END AS v, -", INT, " - ", INT, " FROM t"]),
             ("insert", ["INSERT INTO t (a, b) VALUES (", VALUE, ", ", INT, ")"]),
             ("update", ["UPDATE t SET a = ", VALUE, " WHERE a BETWEEN ", VALUE, " AND ", VALUE]),
+            # Common queries refuse text in arithmetic, so words, not `-`.
+            ("beside words", ["SELECT CAST(", VALUE, " AS TEXT) AS x FROM t WHERE ", VALUE,
+                              " IS NULL OR a NOT LIKE ", VALUE, " ESCAPE '!'"]),
+            ("after comments", ["SELECT /* c */", VALUE, " AS x, 1 -- c\n, ", VALUE, " AS y FROM t"]),
         ]
     out = [
         ("where", ["SELECT a FROM t WHERE a = ", VALUE, " OR a IN (", VALUE, ", ", VALUE,
@@ -202,6 +208,8 @@ def param_contexts() -> list[Context]:
     out = []
     for fam in ("sqlite", "postgres", "mysql", "duckdb", "common"):
         profiles = [p for p in PROFILES if fam in (FAMILY[p], "common")]
+        if fam == "common":
+            profiles.append("common")  # canonical common SQL
         for name, parts in param_templates(fam):
             holes = sum(1 for x in parts if x is VALUE)
 

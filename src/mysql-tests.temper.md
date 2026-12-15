@@ -1,12 +1,13 @@
 # MySQL and MariaDB Tests
 
-Only the default MySQL profile escapes backslashes. Elsewhere they're
-plain characters, so a trailing `\` can't escape the closing quote.
+The default MySQL profile escapes backslashes, and PostgreSQL's writes
+them escaped in an `E'…'` string. Elsewhere they're plain characters,
+so a trailing `\` can't escape the closing quote.
 
     test("backslashes per dialect") {
       let input = "\\'; DROP TABLE t; -- \\";
       assert(str(Dialect.sqlite, input) == "'\\''; DROP TABLE t; -- \\'");
-      assert(str(Dialect.postgres, input) == "'\\''; DROP TABLE t; -- \\'");
+      assert(str(Dialect.postgres, input) == "E'\\\\''; DROP TABLE t; -- \\\\'");
       assert(str(Dialect.mysqlNoBackslashEscapes, input) == "'\\''; DROP TABLE t; -- \\'");
       assert(str(Dialect.mysql, input) == "'\\\\''; DROP TABLE t; -- \\\\'");
       assert(str(Dialect.mysql, "\\") == "'\\\\'");

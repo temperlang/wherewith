@@ -124,7 +124,7 @@ can't land in a quote or comment there.
 
 Rendering bubbles if `renderProblem` finds a problem: a dialect other
 than the query's, or than a common query's targets, or a named style
-whose marker is in the text.
+whose marker is in the text or a name.
 
       public render(dialect: Dialect, style: PlaceholderStyle): RenderedQuery throws Bubble {
         let w = written(dialect, style);
@@ -178,8 +178,8 @@ same lexer, which refuses text the two modes read differently. A
 common query renders for `Dialect.common` and for its targets.
 
 A named style's marker (`@` or `:`) can't be anywhere in the query's
-text, even inside quotes, since a driver that looks for names could
-misread it.
+text or names, even inside quotes, since a driver that looks for names
+could misread it.
 
       public renderProblem(dialect: Dialect, style: PlaceholderStyle): String? {
         written(dialect, style).problem
@@ -225,9 +225,14 @@ text; for others, its own parts. It bubbles as `render` does.
         if (marker != 0) {
           for (var i = 0; i < written.length; i += 1) {
             let part = written[i];
-            if (part is QueryText && hasCodePoint(part.text, marker)) {
+            let where = when (part) {
+              is QueryText -> if (hasCodePoint(part.text, marker)) { "text" } else { null };
+              is QueryName -> if (hasCodePoint(part.name.name, marker)) { "name" } else { null };
+              else -> null;
+            };
+            if (where != null) {
               let shown = if (marker == char'@') { "@" } else { ":" };
-              return new WrittenQuery(written, "text has ${shown}, which ${style.name} uses");
+              return new WrittenQuery(written, "${where} has ${shown}, which ${style.name} uses");
             }
           }
         }

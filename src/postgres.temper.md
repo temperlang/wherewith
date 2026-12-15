@@ -8,10 +8,16 @@
 PostgreSQL truncates names longer than 63 bytes, so two long names
 could become the same one; Wherewith rejects them instead.
 
-The profile assumes `standard_conforming_strings` is on, the default
-since PostgreSQL 9.1, so backslashes in strings are plain characters.
-Wherewith never writes `E'…'` strings. A NUL can't be written in a
-string, since PostgreSQL's text can't hold one.
+Plain strings read backslashes as plain characters only with
+`standard_conforming_strings` on, the default since PostgreSQL 9.1, so
+`quoteString` writes a string holding a `\` as an escape string,
+`E'…'`, with each `\` doubled, which reads the same in either setting;
+quotes are doubled, never `\'`, which `backslash_quote` can refuse.
+Other strings stay plain, and read the same either way. A NUL can't be
+written in a string, since PostgreSQL's text can't hold one.
+
+A template's own text is read with the setting on: its strings are its
+author's, and the lexer takes `'a\'` as a whole string.
 
 ## Queries
 

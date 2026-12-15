@@ -8,7 +8,7 @@ source positions left out), so two queries' trees can be compared.
   parser, with `standard_conforming_strings` on, the default since 9.1.
 - PostgreSQL with `standard_conforming_strings` off: SQLGlot's
   PostgreSQL dialect with `\\` as a string escape, since libpg_query
-  doesn't take the setting.
+  doesn't take the setting, and `E'…'` read as text.
 - MySQL: SQLGlot's MySQL dialect, in each combination of the two SQL
   modes that change where strings and names end, `NO_BACKSLASH_ESCAPES`
   and `ANSI_QUOTES`.
@@ -61,10 +61,13 @@ _OPENER = re.compile(r"/\*|--|#")
 
 
 class SqlglotReader:
-    def __init__(self, name: str, dialect: type[SqlglotDialect]):
+    def __init__(self, name: str, dialect: type[SqlglotDialect], e_strings: bool = False):
         self.name = name
         self._dialect = dialect()
         self._tokenizer = self._dialect.tokenizer_class()
+        # SQLGlot reads PostgreSQL's `E'…'` as a byte string, but it's
+        # text, as `'…'` is, so it's compared as one.
+        self._e_strings = e_strings
 
     def tokenize(self, sql: str) -> list[Tok]:
         try:
@@ -87,20 +90,22 @@ class SqlglotReader:
 
     def tree(self, sql: str):
         try:
-            return [_plain_sqlglot(e) for e in self._dialect.parse(sql)]
+            return [_plain_sqlglot(e, self._e_strings) for e in self._dialect.parse(sql)]
         except Exception as e:  # SQLGlot's ParseError and TokenError
             raise Unreadable(str(e)) from e
 
 
-def _plain_sqlglot(node):
+def _plain_sqlglot(node, e_strings: bool = False):
+    if e_strings and isinstance(node, exp.ByteString):
+        return {"_": "Literal", "this": node.this, "is_string": True}
     if isinstance(node, exp.Expression):
         out = {"_": type(node).__name__}
         for key, value in node.args.items():
             if value is not None and value != [] and value is not False:
-                out[key] = _plain_sqlglot(value)
+                out[key] = _plain_sqlglot(value, e_strings)
         return out
     if isinstance(node, list):
-        return [_plain_sqlglot(v) for v in node]
+        return [_plain_sqlglot(v, e_strings) for v in node]
     return node
 
 
@@ -209,7 +214,8 @@ def settings() -> dict[str, list[Setting]]:
         "sqlite": [Setting(SqlglotReader("sqlite (sqlglot)", SQLite), True)],
         "postgres": [
             Setting(PglastReader(), True),
-            Setting(SqlglotReader("postgres standard_conforming_strings=off (sqlglot)", _postgres_scs_off()), False),
+            Setting(SqlglotReader("postgres standard_conforming_strings=off (sqlglot)", _postgres_scs_off(),
+                                  e_strings=True), True),
         ],
         "duckdb": [Setting(DuckdbReader(), True)],
         "mysql": [Setting(r, True) for r in (mysql, nbe, ansi, both)],
