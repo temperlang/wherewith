@@ -65,10 +65,10 @@ setting.
 | --- | --- | --- | --- | --- |
 | Names | `"…"`, `""` | `"…"`, `""` | `` `…` ``, with `` ` `` doubled (works with or without `ANSI_QUOTES`) | `"…"`, `""` (also `` `…` ``) |
 | Name limits | none | 63 bytes, longer truncated (rejected here) | 64 characters, no NUL, nothing above U+FFFF, no trailing whitespace, no `#mysql50#` prefix | none, but matched without regard to ASCII case |
-| Strings | `'…'`, `''` | `'…'`, `''` | `'…'`, `''` | `'…'`, `''` |
-| Backslash in strings | plain | plain, with `standard_conforming_strings` on (the default since 9.1) | an escape, unless `NO_BACKSLASH_ESCAPES` | plain, with no setting |
+| Strings | `'…'`, `''` | `'…'`, `''`; `E'…'` with `\\` for a string with a `\` | `'…'`, `''` | `'…'`, `''` |
+| Backslash in strings | plain | plain, with `standard_conforming_strings` on (the default since 9.1); an escape with it off, and always in `E'…'` | an escape, unless `NO_BACKSLASH_ESCAPES` | plain, with no setting |
 | NUL in strings | ends the SQL text: rejected | not allowed in text: rejected | `\0` (rejected under `NO_BACKSLASH_ESCAPES`) | ends SQL text in the C API: rejected |
-| Other string forms | none | `E'…'`, `U&'…'`, `$$…$$` (never written) | `"…"` strings without `ANSI_QUOTES` (never written) | `E'…'`, `$$…$$` (never written) |
+| Other string forms | none | `U&'…'`, `$$…$$` (never written) | `"…"` strings without `ANSI_QUOTES` (never written) | `E'…'`, `$$…$$` (never written) |
 | Comments | `--` (to `\n`), `/* */` | `--` (to `\n` or `\r`), `/* */` (nested) | `-- ` (with a space or control character), `#` (both to `\n`), `/* */` | `--` (to `\n` or `\r`), `/* */` (nested) |
 | Parameters in SQL | `?`, `?1`, `:a`, `@a`, `$a` | `$1` (server side) | `?` (server side) | `?`, `?1`, `$1`, `$a` |
 
@@ -104,9 +104,12 @@ Notes on each:
   `sqlite_`, in any case and however they're quoted; columns may use
   them.
 - **PostgreSQL** with `standard_conforming_strings` off reads `\'` in
-  a plain string as an escaped quote, which would make quoting unsafe.
-  Wherewith assumes it's on, as it has been by default since 9.1, and
-  doesn't also reject backslashes; adapters can check it with `SHOW
+  a plain string as an escaped quote, which would make plain quoting
+  unsafe. So a string with a `\` is written as `E'…'`, with `\`
+  doubled and `'` doubled (not `\'`, which `backslash_quote` can
+  refuse), which reads the same in either setting; other strings read
+  the same either way. A template's own strings are read with the
+  setting on, its default since 9.1; adapters can check it with `SHOW
   standard_conforming_strings`.
 - **MySQL and MariaDB:** the `mysql` profile doubles `'` and escapes
   `\`, NUL, and Ctrl-Z with a backslash. In the default mode that reads
@@ -185,7 +188,7 @@ Done:
   in the text and names), `atNamed` (`@p1`), or `colonNamed` (`:p1`).
   It throws `SqlProblem` for a dialect other than the query's, since the same text
   can read differently there, and for a named style whose marker is
-  anywhere in the text; `renderProblem` says why. The two MySQL
+  anywhere in the text or a name; `renderProblem` says why. The two MySQL
   profiles share their queries, since they check templates with the
   same lexer, which refuses text the two modes read differently.
   A [common query](#the-common-dialect) renders for each of its
@@ -1051,8 +1054,8 @@ tests below.
     cursors, and with `$1` through its `RawCursor`, which sends the
     SQL unchanged, and runs the common corpus again through that
     cursor with every value sent untyped, as text of unknown type, as
-    node-postgres (`pg`) sends values; it checks that
-    `standard_conforming_strings` is on and records it, records what
+    node-postgres (`pg`) sends values; it checks quoted strings again
+    with `standard_conforming_strings` off, records what
     PostgreSQL gives an untyped value in each position decision 8
     casts, and expects names over 63 bytes and NUL anywhere in text to
     be rejected. MariaDB binds with `%s`, filled in by
@@ -1128,14 +1131,16 @@ Each has a recommendation, but stays open until decided.
   differently in another: `postgres"SELECT 1 # ${x}"` is fine in
   PostgreSQL, where `#` is an operator, but rendered for MySQL its
   parameter would land in a `#` comment.
-- **Named styles** fail if their marker is anywhere in the text, even
-  in quotes or comments, rather than lexing to find only real
+- **Named styles** fail if their marker is anywhere in the text or a
+  name, even in quotes or comments, rather than lexing to find only real
   placeholders: conservative, and the same for every driver.
 - **MySQL backslashes:** templates keep rejecting a backslash before a
   quote or backslash in a string, since `NO_BACKSLASH_ESCAPES` reads it
   differently.
-- **PostgreSQL** is assumed to have `standard_conforming_strings` on,
-  as documented above, with no extra rejection of backslashes.
+- **PostgreSQL** `quoteString` writes `E'…'` for a string with a `\`
+  (2026-12-04), so it's safe whatever `standard_conforming_strings`
+  says; template text is still read with it on, with no extra
+  rejection of backslashes.
 - **Spacing:** the space rendering adds beside a hole, as in `- ?`, is
   fine, even where it isn't needed.
 - **More databases:** DuckDB (done), then SQL Server, Oracle, and Db2.

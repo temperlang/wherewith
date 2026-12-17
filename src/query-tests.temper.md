@@ -17,7 +17,7 @@ with `?`.
 `checkTemplate` builds a query for a dialect, and says `ok` or what's
 wrong with it.
 
-    let checkTemplate(d: Dialect, build: fn (QueryBuilder): Void): String {
+    let checkTemplate(d: Dialect, build: Consumer<QueryBuilder>): String {
       let b = new QueryBuilder(d);
       build(b);
       let built = do { b.build(); true } orelse false;
@@ -95,8 +95,8 @@ formatting; other styles leave `%` alone.
         "SELECT `100%%` FROM t WHERE a = %s");
     }
 
-Named styles fail when their marker is anywhere in the text, even in
-quotes, where a driver looking for names could misread it.
+Named styles fail when their marker is anywhere in the text or a name,
+even in quotes, where a driver looking for names could misread it.
 
     test("named styles and their markers") {
       let cast = postgres"SELECT ${1}::int";
@@ -108,6 +108,28 @@ quotes, where a driver looking for names could misread it.
       let quoted = sqlite"SELECT '12:30', ${1}";
       assert(render(quoted, Dialect.sqlite, PlaceholderStyle.colonNamed) == "(fails)");
       assert(render(quoted, Dialect.sqlite, PlaceholderStyle.atNamed) == "SELECT '12:30', @p1");
+      // Names too, in every database's builder, as in common queries.
+      let colon = Identifier.named(":p1") orelse panic();
+      let at = Identifier.named("@p1") orelse panic();
+      for (let d of [Dialect.sqlite, Dialect.postgres, Dialect.mysql, Dialect.mysqlNoBackslashEscapes, Dialect.duckdb]) {
+        let b = new QueryBuilder(d);
+        b.appendSafe("SELECT ");
+        b.append(colon);
+        b.appendSafe(", ");
+        b.append(at);
+        b.appendSafe(" FROM t WHERE a = ");
+        b.appendInt(1);
+        let q = b.build() orelse panic();
+        assert(q.renderProblem(d, PlaceholderStyle.colonNamed) == "name has :, which colonNamed uses");
+        assert(q.renderProblem(d, PlaceholderStyle.atNamed) == "name has @, which atNamed uses");
+        assert(render(q, d, PlaceholderStyle.colonNamed) == "(fails)");
+        assert(render(q, d, PlaceholderStyle.question) != "(fails)");
+      }
+      let common = new QueryBuilder(Dialect.common);
+      common.appendSafe("SELECT ");
+      common.append(colon);
+      common.appendSafe(" FROM t");
+      assert((common.build() orelse panic()).renderProblem(Dialect.postgres, PlaceholderStyle.colonNamed) == "text has :, which colonNamed uses");
     }
 
 ## Names
@@ -401,7 +423,7 @@ check.
       b.appendSafe(" ORDER BY name");
       assert(qmarks(b.build() orelse panic()) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?) ORDER BY \"name\"");
       assert(qmarks(q) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?)");
-      test.assertPanics { Query.checked(new CommonCheck(q.parts, q.targets, null, "no")); }
+      test.assertPanics { Query.checked({ parts: q.parts, targets: q.targets, common: null, problem: "no" }); }
 
       // A null value at = is a check, so it shows before build too.
       let nulled = new QueryBuilder(Dialect.common);
@@ -426,7 +448,7 @@ check.
       assert(path.templateProblem != null);
       path.targets = [Dialect.postgres, Dialect.sqlite];
       assert(path.templateProblem == null);
-      assert(render(path.build() orelse panic(), Dialect.postgres, PlaceholderStyle.question) == "SELECT 'C:\\temp' AS \"p\"");
+      assert(render(path.build() orelse panic(), Dialect.postgres, PlaceholderStyle.question) == "SELECT E'C:\\\\temp' AS \"p\"");
 
       // A template that ends in a quote, for a database or common.
       let open = new QueryBuilder(Dialect.postgres);
@@ -543,7 +565,7 @@ places.
       // card: backslashes
       let path = "C:\\temp\\";
       assert(quotedString(Dialect.sqlite, path) == "'C:\\temp\\'");
-      assert(quotedString(Dialect.postgres, path) == "'C:\\temp\\'");
+      assert(quotedString(Dialect.postgres, path) == "E'C:\\\\temp\\\\'");
       assert(quotedString(Dialect.duckdb, path) == "'C:\\temp\\'");
       assert(quotedString(Dialect.mysqlNoBackslashEscapes, path) == "'C:\\temp\\'");
       assert(quotedString(Dialect.mysql, path) == "'C:\\\\temp\\\\'");

@@ -1,12 +1,13 @@
 # MySQL and MariaDB Tests
 
-Only the default MySQL profile escapes backslashes. Elsewhere they're
-plain characters, so a trailing `\` can't escape the closing quote.
+The default MySQL profile escapes backslashes, and PostgreSQL's writes
+them escaped in an `E'…'` string. Elsewhere they're plain characters,
+so a trailing `\` can't escape the closing quote.
 
     test("backslashes per dialect") {
       let input = "\\'; DROP TABLE t; -- \\";
       assert(str(Dialect.sqlite, input) == "'\\''; DROP TABLE t; -- \\'");
-      assert(str(Dialect.postgres, input) == "'\\''; DROP TABLE t; -- \\'");
+      assert(str(Dialect.postgres, input) == "E'\\\\''; DROP TABLE t; -- \\\\'");
       assert(str(Dialect.mysqlNoBackslashEscapes, input) == "'\\''; DROP TABLE t; -- \\'");
       assert(str(Dialect.mysql, input) == "'\\\\''; DROP TABLE t; -- \\\\'");
       assert(str(Dialect.mysql, "\\") == "'\\\\'");
@@ -70,7 +71,7 @@ end a string in one SQL mode but not another, `#` and `-- ` comments,
 and executable comments.
 
     test("mysql template mistakes") {
-      let check(build: fn (QueryBuilder): Void): String { checkTemplate(Dialect.mysql, build) }
+      let check(build: Consumer<QueryBuilder>): String { checkTemplate(Dialect.mysql, build) }
       let inQuote = "hole inside a quote or comment";
       let backslash = "backslash before a quote or backslash in a string";
       assert(check { b => b.appendSafe("SELECT 1"); } == "ok");

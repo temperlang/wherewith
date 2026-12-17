@@ -1711,14 +1711,14 @@ rather than writing it.
       }
     }
 
-    let noConstant(): Constant { new Constant(constantNone, 0i64, 0.0, false) }
+    let noConstant(): Constant { { kind: constantNone, integer: 0i64, float: 0.0, bound: false } }
 
-    let integerConstant(n: Int64, bound: Boolean): Constant { new Constant(constantInteger, n, 0.0, bound) }
+    let integerConstant(n: Int64, bound: Boolean): Constant { { kind: constantInteger, integer: n, float: 0.0, bound } }
 
     let floatConstant(x: Float64, bound: Boolean): Constant {
       // Finite floats less themselves are 0.0; infinities and NaN aren't.
-      if (x - x != 0.0) { return new Constant(constantNotFinite, 0i64, 0.0, bound); }
-      new Constant(constantFloat, 0i64, x, bound)
+      if (x - x != 0.0) { return { kind: constantNotFinite, integer: 0i64, float: 0.0, bound }; }
+      { kind: constantFloat, integer: 0i64, float: x, bound }
     }
 
 `isFloatZero` is whether a float is either zero, since Temper's `==`
@@ -1726,7 +1726,7 @@ tells `0.0` and `-0.0` apart.
 
     let isFloatZero(x: Float64): Boolean { x == 0.0 || x == -0.0 }
 
-    let overflowed(bound: Boolean): Constant { new Constant(constantOverflow, 0i64, 0.0, bound) }
+    let overflowed(bound: Boolean): Constant { { kind: constantOverflow, integer: 0i64, float: 0.0, bound } }
 
     let minInt64 = -0x8000_0000_0000_0000_i64;
     let maxInt64 = 0x7FFF_FFFF_FFFF_FFFF_i64;

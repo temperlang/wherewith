@@ -208,7 +208,7 @@ b = new QueryBuilder(Dialect.common);
 b.targets = [Dialect.postgres, Dialect.sqlite];
 b.appendSafe("SELECT 'C:\\temp' AS p");
 q = b.build();
-console.log("for postgres and sqlite: " + q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered).sql);
+console.log("checked for postgres and sqlite, for postgres: " + q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered).sql);
 console.log("for mysql: " + q.renderProblem(Dialect.mysql, PlaceholderStyle.percentS));
 // end snippet
 

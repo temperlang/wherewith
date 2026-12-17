@@ -1,7 +1,7 @@
 [project]
 name = "wherewith-engine-tests"
 version = "0"
-description = "Round trips of Wherewith's Python library through real database engines"
+description = "Scripts for Wherewith's Python library: round trips through real database engines, and the SQL injection evaluation (group sqli)"
 requires-python = ">=3.11"
 dependencies = [
     "duckdb>=2.0.0",
@@ -11,3 +11,9 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+sqli = [
+    "pglast==8.9",
+    "sqlglot==30.36.0",
+]

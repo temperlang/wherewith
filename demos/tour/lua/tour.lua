@@ -222,7 +222,7 @@ b = QueryBuilder(Dialect.common)
 b.targets = { Dialect.postgres, Dialect.sqlite }
 b:appendSafe([[SELECT 'C:\temp' AS p]])
 q = b:build()
-print("for postgres and sqlite: " .. q:render(Dialect.postgres, PlaceholderStyle.dollarNumbered).sql)
+print("checked for postgres and sqlite, for postgres: " .. q:render(Dialect.postgres, PlaceholderStyle.dollarNumbered).sql)
 print("for mysql: " .. q:renderProblem(Dialect.mysql, PlaceholderStyle.percentS))
 -- end snippet
 

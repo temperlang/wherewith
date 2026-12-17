@@ -16,8 +16,9 @@ of unknown type, as node-postgres (`pg`) sends them, so PostgreSQL
 types each from what's around it.
 Inputs Wherewith rejects (NUL and lone surrogates in strings; empty
 names, NUL, lone surrogates, and names over 63 bytes) must be rejected.
-It also checks that `standard_conforming_strings` is on, as the profile
-assumes, and records the server's own limits.
+Quoted strings are checked again with `standard_conforming_strings`
+off, where they must read the same, and the server's own limits are
+recorded.
 
 The server comes from these variables, with defaults matching CI:
 WHEREWITH_PG_HOST (127.0.0.1), WHEREWITH_PG_PORT (5432),
@@ -285,8 +286,6 @@ class Postgres(rt.Engine):
     def limits(self) -> None:
         d = self.dialect
         scs = self.setting("standard_conforming_strings")
-        if scs != "on":
-            rt.fail("limits", f"standard_conforming_strings is {scs}, but the profile assumes on")
         encoding = self.setting("server_encoding")
         if encoding != "UTF8":
             rt.fail("limits", f"server_encoding is {encoding}, not UTF8, so many inputs can't be stored")
@@ -379,6 +378,15 @@ def main() -> int:
     engine = Postgres(args.host, args.port)
     try:
         rt.run_all(engine, args)
+        # Strings read the same with the setting off: `E'…'` where
+        # there's a backslash, and no backslash in plain strings.
+        engine.execute("SET standard_conforming_strings = off")
+        t = time.perf_counter()
+        before = len(rt.failures)
+        rt.check_strings(engine, rt.hostile_strings(args.seed, args.fuzz),
+                         "strings with standard_conforming_strings off")
+        print(f"  standard_conforming_strings off: strings: {len(rt.failures) - before} failures, "
+              f"{time.perf_counter() - t:.1f} s")
     finally:
         engine.close()
     return rt.finish(args, started)

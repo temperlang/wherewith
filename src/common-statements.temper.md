@@ -313,13 +313,13 @@ without `FROM`.
           let t = p.need("expected an expression");
           if (p.isSymbol(t, char'*')) {
             p.advance();
-            return new SelectItem(t, null, null, null);
+            return { at: t, expr: null, table: null, alias: null };
           }
           if (nameish(t) && p.isSymbol(p.peekAt(1), char'.') && p.isSymbol(p.peekAt(2), char'*')) {
             let table = p.name();
             p.advance();
             p.advance();
-            return new SelectItem(t, null, table, null);
+            return { at: t, expr: null, table, alias: null };
           }
           let e = p.expression();
           var alias: CommonName? = null;
@@ -329,7 +329,7 @@ without `FROM`.
           } else if (nameish(p.peek())) {
             alias = p.name();
           }
-          new SelectItem(t, e, null, alias)
+          { at: t, expr: e, table: null, alias }
         }
       }
 

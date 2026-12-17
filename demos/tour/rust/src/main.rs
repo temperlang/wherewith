@@ -230,7 +230,7 @@ fn main() -> temper_core::Result<()> {
     b.set_targets(vec![Dialect::postgres(), Dialect::sqlite()]);
     b.append_safe(r"SELECT 'C:\temp' AS p");
     let q = b.build()?;
-    println!("for postgres and sqlite: {}", q.render(Dialect::postgres(), PlaceholderStyle::dollar_numbered())?.sql());
+    println!("checked for postgres and sqlite, for postgres: {}", q.render(Dialect::postgres(), PlaceholderStyle::dollar_numbered())?.sql());
     println!("for mysql: {}", problem(q.render_problem(Dialect::mysql(), PlaceholderStyle::percent_s())));
     // end snippet
 

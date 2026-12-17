@@ -245,7 +245,7 @@ int main() {
       std::vector<std::shared_ptr<Dialect>>{Dialect::postgres(), Dialect::sqlite()}));
   b->appendSafe("SELECT 'C:\\temp' AS p");
   q = b->build().value();
-  std::cout << "for postgres and sqlite: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql
+  std::cout << "checked for postgres and sqlite, for postgres: " << q->render(Dialect::postgres(), PlaceholderStyle::dollarNumbered()).value()->sql
             << "\n";
   std::cout << "for mysql: " << problem(q->renderProblem(Dialect::mysql(), PlaceholderStyle::percentS())) << "\n";
   // end snippet
