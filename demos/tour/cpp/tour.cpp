@@ -316,13 +316,13 @@ int main() {
   std::cout << "postgres, 64-byte name: " << problem(Dialect::postgres()->nameProblem(longName)) << "\n";
   std::string withNul("a\0b", 3);
   auto quoted = Dialect::postgres()->quoteString(withNul);
-  if (quoted) {
+  if (quoted.has_value()) {
     std::cout << "postgres, NUL in a string: quoted\n";
   } else {
     std::cout << "postgres, NUL in a string: refused, " << quoted.error()->problem << "\n";
   }
   auto named = Identifier::named(longName);
-  if (named) {
+  if (named.has_value()) {
     std::cout << "Identifier, 64 bytes: named\n";
   } else {
     std::cout << "Identifier, 64 bytes: refused, " << named.error()->problem << "\n";
