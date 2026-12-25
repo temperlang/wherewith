@@ -730,7 +730,7 @@ which holds the holes and targets.
         when (s) {
           is SelectStatement -> do {
             outer = true;
-            select(s);
+            _ = select(s);
           };
           is InsertStatement -> insert(s);
           is UpdateStatement -> update(s);
@@ -797,14 +797,14 @@ the query it's in. `inSubquery` adds what `IN` refuses.
         if (filter != null) { c.condition(c.check(filter), filter); }
         let groups = s.groups;
         for (let g of groups) {
-          c.check(g);
+          _ = c.check(g);
           constant(g, "GROUP BY");
         }
         let having = s.having;
         if (having != null) { c.condition(c.check(having), having); }
         let orders = s.orders;
         for (let o of orders) {
-          c.check(o.expr);
+          _ = c.check(o.expr);
           constant(o.expr, "ORDER BY");
         }
         count(s.limit, "LIMIT");
@@ -839,7 +839,7 @@ only tables joined before it.
         var named = s.alias;
         when (s) {
           is QuerySource -> do {
-            scoped(s.query.query);
+            _ = scoped(s.query.query);
             derived(s.query.query);
           };
           is TableSource -> named = named ?? s.table.name;
@@ -1343,13 +1343,13 @@ an item itself, or a column when the items have `*`.
         let rows = s.rows;
         for (let row of rows) {
           for (var j = 0; j < row.length; j += 1) {
-            c.check(row[j]);
+            _ = c.check(row[j]);
             if (mysql()) { reads(row[j], s.table, "INSERT"); }
           }
         }
         let query = s.query;
         if (query != null) {
-          select(query);
+          _ = select(query);
           let items = query.items;
           var star = false;
           for (let item of items) {
@@ -1369,7 +1369,7 @@ an item itself, or a column when the items have `*`.
         twice(s.columns, "set");
         let columns = s.columns;
         let values = s.values;
-        for (let value of values) { c.check(value); }
+        for (let value of values) { _ = c.check(value); }
         let filter = s.filter;
         if (filter != null) { c.condition(c.check(filter), filter); }
         if (!mysql()) { return; }
@@ -1872,7 +1872,7 @@ it can't be known, for a subquery whose first item is a `*`.
       public postgresName(e: CommonExpr): String {
         if (e is ValueExpr) { return postgresTypeNames[valueCast(e.hole)]; }
         figured = "?column?";
-        figure(e);
+        _ = figure(e);
         figured
       }
 
@@ -2410,7 +2410,7 @@ with the problem, if any, that kept it from being written.
         }
         if (problem == null) { problem = found; }
       }
-      if (lexer.inLineComment) { lexer.scan("\n"); }
+      if (lexer.inLineComment) { _ = lexer.scan("\n"); }
       if (problem == null) { problem = lexer.endProblem(); }
       var tree: CommonStatement? = null;
       if (problem == null) {

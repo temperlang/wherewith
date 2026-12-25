@@ -589,7 +589,7 @@ PostgreSQL's 63 bytes only without PostgreSQL.
     }
 
     let checkTemplateProblem(b: QueryBuilder): String {
-      let ok = do { b.build(); true } orelse false;
+      let ok = do { _ = b.build(); true } orelse false;
       if (ok) { "ok" } else { b.templateProblem ?? "fails" }
     }
 

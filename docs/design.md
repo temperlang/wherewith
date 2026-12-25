@@ -253,10 +253,10 @@ One query, written once, rendered for each database:
 ```temper inert
 let q = sql"SELECT name, coalesce(nick, name) AS shown FROM users
   WHERE id IN (${a}, ${b}) ORDER BY name NULLS LAST LIMIT ${10}";
-q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered);
+let forPostgres = q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered);
 // SELECT "name", COALESCE("nick", "name") AS "shown" FROM "users"
 //   WHERE "id" IN ($1, $2) ORDER BY "name" LIMIT $3
-q.render(Dialect.mysql, PlaceholderStyle.question);
+let forMysql = q.render(Dialect.mysql, PlaceholderStyle.question);
 // SELECT `name`, COALESCE(`nick`, `name`) AS `shown` FROM `users`
 //   WHERE `id` IN (?, ?) ORDER BY `name` IS NULL, `name` LIMIT ?
 ```

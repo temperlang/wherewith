@@ -22,27 +22,27 @@ let q = sql"SELECT name, coalesce(nick, name) AS shown FROM users
   WHERE id IN (${a}, ${b}) ORDER BY name NULLS LAST LIMIT ${10}";
 
 // Rendered for each, with the placeholders its driver takes.
-q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
+let forPostgres = q.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
 // SELECT "name", COALESCE("nick", "name") AS "shown" FROM "users"
 //   WHERE "id" IN ($1, $2) ORDER BY "name" LIMIT $3
-q.render(Dialect.mysql, PlaceholderStyle.question) orelse panic();
+let forMysql = q.render(Dialect.mysql, PlaceholderStyle.question) orelse panic();
 // SELECT `name`, COALESCE(`nick`, `name`) AS `shown` FROM `users`
 //   WHERE `id` IN (?, ?) ORDER BY `name` IS NULL, `name` LIMIT ?
 
 // What databases would read differently is refused, with its place.
-sql"SELECT a / 2 FROM t"; // panics: / without a float operand
+let mixed = sql"SELECT a / 2 FROM t"; // panics: / without a float operand
 
 // Each database's own templates check its SQL with its rules, for
 // what the common dialect doesn't cover.
 let name = "Robert'); DROP TABLE students; --";
 let p = postgres"SELECT id FROM students WHERE name = ${name}";
-p.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
+let rendered = p.render(Dialect.postgres, PlaceholderStyle.dollarNumbered) orelse panic();
 // SELECT id FROM students WHERE name = $1
-mysql"SELECT * FROM t WHERE a = '${name}'"; // panics: a value inside quotes
+let quoted = mysql"SELECT * FROM t WHERE a = '${name}'"; // panics: a value inside quotes
 
 // Names and strings are quoted as each database expects.
-Dialect.mysql.quoteName("my `table`");        // `my ``table```
-Dialect.mysql.quoteString("it's \\ fine");  // 'it''s \\ fine'
+let table = Dialect.mysql.quoteName("my `table`") orelse panic();     // `my ``table```
+let text = Dialect.mysql.quoteString("it's \\ fine") orelse panic(); // 'it''s \\ fine'
 ```
 
 Anything that can't be written safely, such as a NUL in a PostgreSQL

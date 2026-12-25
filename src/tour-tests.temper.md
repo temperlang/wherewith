@@ -301,11 +301,11 @@ what every language prints. The site shows the lines between each
       say("postgres, 64-byte name: ${Dialect.postgres.nameProblem(long) ?? ""}");
       let withNul = "a${String.fromCodePoint(0) orelse panic()}b";
       say("postgres, NUL in a string: ${
-        do { Dialect.postgres.quoteString(withNul); "quoted" }
+        do { _ = Dialect.postgres.quoteString(withNul); "quoted" }
         orelse "refused, ${Dialect.postgres.stringProblem(withNul) ?? ""}"
       }");
       say("Identifier, 64 bytes: ${
-        do { Identifier.named(long); "named" }
+        do { _ = Identifier.named(long); "named" }
         orelse "refused, ${identifierProblem(long) ?? ""}"
       }");
       // end snippet

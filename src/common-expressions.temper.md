@@ -735,7 +735,7 @@ must be one, alone in the parentheses.
         if (pos + ahead < tokens.length) { tokens[pos + ahead] } else { null }
       }
 
-      public advance(): CommonToken {
+      @mayIgnoreResult public advance(): CommonToken {
         let t = lexer.tokens[pos];
         pos += 1;
         if (t.kind == tokenValueHole || t.kind == tokenNameHole) { holes += 1; }
@@ -1020,7 +1020,7 @@ need.
           is ValueExpr -> value(e);
           is SubqueryExpr -> new StatementChecker(this).single(e.query);
           is ExistsExpr -> do {
-            new StatementChecker(this).subquery(e.query.query);
+            _ = new StatementChecker(this).subquery(e.query.query);
             kindBoolean
           };
           is UnaryExpr -> do {
@@ -1037,7 +1037,7 @@ need.
           is BinaryExpr -> binary(e);
           is ChainExpr -> chain(e);
           is IsNullExpr -> do {
-            check(e.operand);
+            _ = check(e.operand);
             kindBoolean
           };
           is InListExpr -> do {

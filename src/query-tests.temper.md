@@ -20,7 +20,7 @@ wrong with it.
     let checkTemplate(d: Dialect, build: Consumer<QueryBuilder>): String {
       let b = new QueryBuilder(d);
       build(b);
-      let built = do { b.build(); true } orelse false;
+      let built = do { _ = b.build(); true } orelse false;
       if (built) { "ok" } else { b.templateProblem ?? "fails" }
     }
 
@@ -402,7 +402,7 @@ check.
       let half = "/ without a float operand; databases divide integers differently, at line 1, column 10: SELECT a / 2 FROM t";
       assert(divided.templateProblem == half);
       assert(divided.templateProblem == half);
-      assert(!(do { divided.build(); true } orelse false));
+      assert(!(do { _ = divided.build(); true } orelse false));
       assert(divided.templateProblem == half);
 
       // Half written: a problem now, gone once it's finished.
@@ -423,7 +423,7 @@ check.
       b.appendSafe(" ORDER BY name");
       assert(qmarks(b.build() orelse panic()) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?) ORDER BY \"name\"");
       assert(qmarks(q) == "SELECT \"name\" FROM \"users\" WHERE \"id\" IN (?, ?)");
-      assert(!(do { Query.checked({ parts: q.parts, targets: q.targets, common: null, problem: "no" }); true } orelse false));
+      assert(!(do { _ = Query.checked({ parts: q.parts, targets: q.targets, common: null, problem: "no" }); true } orelse false));
 
       // A null value at = is a check, so it shows before build too.
       let nulled = new QueryBuilder(Dialect.common);
