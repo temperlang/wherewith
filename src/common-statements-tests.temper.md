@@ -799,14 +799,14 @@ the same tree.
     let generatedStatement(r: Rng): String {
       let e = "(${generated(r, 2)})";
       when (r.next(4)) {
-        0 -> generatedSelect(r, 2);
+        0 -> generatedSelect(r, 2),
         1 -> if (r.next(2) == 0) {
           "INSERT INTO t (a, \"B\") VALUES (${e}, ${e}), (1, NULL)"
         } else {
           "insert into s.t (a) ${generatedSelect(r, 1)}"
-        };
-        2 -> "UPDATE t SET a = ${e}, \"B\" = ${e}${pick(r, ["", " WHERE a = 1"])}";
-        else -> "delete from t${pick(r, ["", " where ${e}"])}";
+        },
+        2 -> "UPDATE t SET a = ${e}, \"B\" = ${e}${pick(r, ["", " WHERE a = 1"])}",
+        else -> "delete from t${pick(r, ["", " where ${e}"])}",
       }
     }
 

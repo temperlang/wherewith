@@ -317,10 +317,10 @@ own parts. Only `Query.unchecked` can put arbitrary text in a query.
       let kinds = new ListBuilder<String>();
       for (let p of q.parts) {
         kinds.add(when (p) {
-          is QueryText -> if (contains(p.text, "zq")) { "LEAK" } else { "text" };
-          is QueryParam -> "param";
-          is QueryName -> "name";
-          else -> "other";
+          is QueryText -> if (contains(p.text, "zq")) { "LEAK" } else { "text" },
+          is QueryParam -> "param",
+          is QueryName -> "name",
+          else -> "other",
         });
       }
       kinds.join(" ", fn (s: String): String { s })

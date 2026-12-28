@@ -1016,13 +1016,13 @@ need.
             } else {
               kindBoolean
             }
-          };
-          is ValueExpr -> value(e);
-          is SubqueryExpr -> new StatementChecker(this).single(e.query);
+          },
+          is ValueExpr -> value(e),
+          is SubqueryExpr -> new StatementChecker(this).single(e.query),
           is ExistsExpr -> do {
             _ = new StatementChecker(this).subquery(e.query.query);
             kindBoolean
-          };
+          },
           is UnaryExpr -> do {
             let k = check(e.operand);
             if (e.op == opNot) {
@@ -1033,13 +1033,13 @@ need.
               constant(e);
               if (k == kindInteger || k == kindFloat) { k } else { kindUnknown }
             }
-          };
-          is BinaryExpr -> binary(e);
-          is ChainExpr -> chain(e);
+          },
+          is BinaryExpr -> binary(e),
+          is ChainExpr -> chain(e),
           is IsNullExpr -> do {
             _ = check(e.operand);
             kindBoolean
-          };
+          },
           is InListExpr -> do {
             let k = check(e.operand);
             let items = e.items;
@@ -1049,25 +1049,25 @@ need.
               compare(k, check(item), item.at);
             }
             kindBoolean
-          };
+          },
           is InQueryExpr -> do {
             let k = check(e.operand);
             let query = e.query;
             compare(k, check(query), query.at);
             new StatementChecker(this).inSubquery(query.query);
             kindBoolean
-          };
+          },
           is BetweenExpr -> do {
             let k = check(e.operand);
             compare(k, check(e.low), e.low.at);
             compare(k, check(e.high), e.high.at);
             kindBoolean
-          };
-          is LikeExpr -> like(e);
-          is CaseExpr -> caseKind(e);
-          is CastExpr -> cast(e);
-          is CallExpr -> call(e);
-          else -> kindUnknown;
+          },
+          is LikeExpr -> like(e),
+          is CaseExpr -> caseKind(e),
+          is CastExpr -> cast(e),
+          is CallExpr -> call(e),
+          else -> kindUnknown,
         }
       }
 
@@ -1104,11 +1104,11 @@ surrogates, which have no UTF-8 form.
       public valueKind(hole: Int): Int {
         let value = holeValue(hole);
         when (value) {
-          is SqlText -> kindText;
-          is SqlInt -> kindInteger;
-          is SqlFloat -> kindFloat;
-          is SqlBool -> kindBoolean;
-          else -> kindUnknown;
+          is SqlText -> kindText,
+          is SqlInt -> kindInteger,
+          is SqlFloat -> kindFloat,
+          is SqlBool -> kindBoolean,
+          else -> kindUnknown,
         }
       }
 
@@ -1511,12 +1511,12 @@ matter.
         if (k.kind == constantInteger) { return k.integer.toFloat64Unsafe(); }
         if (k.kind == constantFloat) { return k.float; }
         when (e) {
-          is LiteralExpr -> if (e.literal == literalDecimal) { decimalFloat(e.at) } else { null };
+          is LiteralExpr -> if (e.literal == literalDecimal) { decimalFloat(e.at) } else { null },
           is UnaryExpr -> do {
             if (e.op == opNot) { return null; }
             let x = floatOf(e.operand);
             if (x == null) { null } else if (e.op == opPos) { x } else { -x }
-          };
+          },
           is BinaryExpr -> do {
             let op = e.op;
             if (op != opAdd && op != opSub && op != opMul && op != opDiv) { return null; }
@@ -1524,14 +1524,14 @@ matter.
             let b = floatOf(e.right);
             if (a == null || b == null) { return null; }
             floatArithmetic(op, a ?? 0.0, b ?? 0.0)
-          };
-          is CastExpr -> if (e.target == castText) { null } else { floatOf(e.operand) };
+          },
+          is CastExpr -> if (e.target == castText) { null } else { floatOf(e.operand) },
           is CallExpr -> do {
             if (e.callee != fnAbs || e.args.length != 1) { return null; }
             let x = floatOf(e.args[0]);
             if (x == null) { null } else if (x < 0.0) { -x } else { x }
-          };
-          else -> null;
+          },
+          else -> null,
         }
       }
 
@@ -1595,7 +1595,7 @@ or 1, or 2 for anything else.
             if (e.op == opNot) { return 2; }
             let sign = literalSign(e.operand);
             if (sign == 2 || e.op == opPos) { sign } else { -sign }
-          };
+          },
           is LiteralExpr -> do {
             if (e.literal != literalInteger && e.literal != literalDecimal) { return 2; }
             let t = e.at;
@@ -1606,8 +1606,8 @@ or 1, or 2 for anything else.
               if (c >= char'1' && c <= char'9') { sign = 1; }
             }
             sign
-          };
-          else -> 2;
+          },
+          else -> 2,
         }
       }
 
@@ -1719,17 +1719,17 @@ saying it isn't, or overflows.
           integerConstant(literalInt64(lexer, e.at), false)
         } else {
           noConstant()
-        };
+        },
         is ValueExpr -> do {
           let hole = e.hole;
           let part = if (hole >= 0 && hole < holes.length) { holes[hole] } else { null };
           let value = if (part is QueryParam) { part.value } else { null };
           when (value) {
-            is SqlInt -> integerConstant(value.value, true);
-            is SqlFloat -> floatConstant(value.value, true);
-            else -> noConstant();
+            is SqlInt -> integerConstant(value.value, true),
+            is SqlFloat -> floatConstant(value.value, true),
+            else -> noConstant(),
           }
-        };
+        },
         is UnaryExpr -> do {
           if (e.op == opNot) { return noConstant(); }
           let x = constantOf(e.operand, lexer, holes);
@@ -1737,7 +1737,7 @@ saying it isn't, or overflows.
           if (x.kind == constantFloat) { return floatConstant(-x.float, x.bound); }
           if (x.integer == minInt64) { return overflowed(x.bound); }
           integerConstant(-x.integer, x.bound)
-        };
+        },
         is BinaryExpr -> do {
           let op = e.op;
           if (op != opAdd && op != opSub && op != opMul && op != opMod) { return noConstant(); }
@@ -1746,11 +1746,11 @@ saying it isn't, or overflows.
           let y = constantOf(e.right, lexer, holes);
           if (!y.isNumber) { return y; }
           constantArithmetic(op, x, y)
-        };
+        },
         is CastExpr -> do {
           let x = constantOf(e.operand, lexer, holes);
           if (e.target == castInteger && x.kind != constantFloat) { x } else { noConstant() }
-        };
+        },
         is CallExpr -> do {
           if (e.callee != fnAbs || e.args.length != 1) { return noConstant(); }
           let x = constantOf(e.args[0], lexer, holes);
@@ -1761,8 +1761,8 @@ saying it isn't, or overflows.
           } else {
             x
           }
-        };
-        else -> noConstant();
+        },
+        else -> noConstant(),
       }
     }
 
@@ -1903,8 +1903,8 @@ in parentheses if it has less.
           return;
         }
         when (e) {
-          is LiteralExpr -> literal(e);
-          is ValueExpr -> hole(e.hole);
+          is LiteralExpr -> literal(e),
+          is ValueExpr -> hole(e.hole),
           is ColumnExpr -> do {
             let table = e.table;
             if (table != null) {
@@ -1912,18 +1912,18 @@ in parentheses if it has less.
               out.append(".");
             }
             name(e.column);
-          };
+          },
           is SubqueryExpr -> do {
             out.append("(");
             subqueries += 1;
             new StatementPrinter(this).select(e.query);
             subqueries -= 1;
             out.append(")");
-          };
+          },
           is ExistsExpr -> do {
             out.append("EXISTS ");
             node(e.query);
-          };
+          },
           is UnaryExpr -> do {
             let op = e.op;
             if (op == opNot) {
@@ -1936,7 +1936,7 @@ in parentheses if it has less.
               if (operand is UnaryExpr && operand.op != opNot && !explicit) { out.append(" "); }
               typed(operand, [], levelUnary, "BIGINT");
             }
-          };
+          },
           is BinaryExpr -> do {
             let level = levelOf(e);
             let comparing = level == levelPredicate;
@@ -1944,7 +1944,7 @@ in parentheses if it has less.
             typed(e.left, [e.right], if (comparing) { levelConcat } else { level }, fallback);
             out.append(" ${opTexts[e.op]} ");
             typed(e.right, [e.left], if (comparing) { levelConcat } else { level + 1 }, fallback);
-          };
+          },
           is ChainExpr -> do {
             let t = target;
             let concatFor = if (e.op == opConcat) { t } else { null };
@@ -1960,11 +1960,11 @@ in parentheses if it has less.
                 if (t != null) { loose(operand); } else { write(operand, level); }
               }
             }
-          };
+          },
           is IsNullExpr -> do {
             typed(e.operand, [], levelConcat, "TEXT");
             out.append(if (e.negated) { " IS NOT NULL" } else { " IS NULL" });
-          };
+          },
           is InListExpr -> do {
             let items = e.items;
             let type = castType(e.operand, items, true, "TEXT");
@@ -1977,12 +1977,12 @@ in parentheses if it has less.
               typed(item, [e.operand], 0, "TEXT");
             }
             out.append(")");
-          };
+          },
           is InQueryExpr -> do {
             write(e.operand, levelConcat);
             out.append(if (e.negated) { " NOT IN " } else { " IN " });
             node(e.query);
-          };
+          },
           is BetweenExpr -> do {
             // PostgreSQL reads `a BETWEEN b AND c` as `a >= b AND a <= c`,
             // so `b` alone types a value `a`.
@@ -1991,22 +1991,22 @@ in parentheses if it has less.
             typed(e.low, [e.operand], levelConcat, "TEXT");
             out.append(" AND ");
             typed(e.high, [e.operand], levelConcat, "TEXT");
-          };
+          },
           is LikeExpr -> do {
             write(e.operand, levelConcat);
             out.append(if (e.negated) { " NOT LIKE " } else { " LIKE " });
             write(e.pattern, levelConcat);
             let escape = e.escape;
             if (escape != null) { out.append(" ESCAPE ${lexer.tokenText(escape)}"); }
-          };
-          is CaseExpr -> caseExpr(e);
+          },
+          is CaseExpr -> caseExpr(e),
           is CastExpr -> do {
             out.append("CAST(");
             write(e.operand, 0);
             let t = target;
             let names = if (t != null) { t.castNames } else { castNames };
             out.append(" AS ${names[e.target]})");
-          };
+          },
           is CallExpr -> do {
             let callee = e.callee;
             let t = target;
@@ -2035,7 +2035,7 @@ in parentheses if it has less.
               list(args);
             }
             out.append(")");
-          };
+          },
         }
       }
 
@@ -2145,14 +2145,14 @@ value cast to text, a text function, a cast to `TEXT`, or `||`.
 
       private textual(e: CommonExpr): Boolean {
         when (e) {
-          is LiteralExpr -> e.literal == literalString;
+          is LiteralExpr -> e.literal == literalString,
           is CallExpr -> do {
             let callee = e.callee;
             callee == fnLower || callee == fnUpper || callee == fnTrim || callee == fnReplace || callee == fnSubstr
-          };
-          is CastExpr -> e.target == castText;
-          is ChainExpr -> e.op == opConcat;
-          else -> e is ValueExpr;
+          },
+          is CastExpr -> e.target == castText,
+          is ChainExpr -> e.op == opConcat,
+          else -> e is ValueExpr,
         }
       }
 
@@ -2263,26 +2263,26 @@ which take their type from around them; or the type's name, with
             } else {
               ""
             }
-          };
-          is ValueExpr -> "";
-          is ColumnExpr -> "?";
-          is SubqueryExpr -> "?";
-          is UnaryExpr -> if (e.op == opNot) { "BOOLEAN" } else { typeOf(e.operand) };
-          is BinaryExpr -> if (e.op <= opGe) { "BOOLEAN" } else { wider(typeOf(e.left), typeOf(e.right)) };
-          is ChainExpr -> if (e.op == opConcat) { "TEXT" } else { "BOOLEAN" };
+          },
+          is ValueExpr -> "",
+          is ColumnExpr -> "?",
+          is SubqueryExpr -> "?",
+          is UnaryExpr -> if (e.op == opNot) { "BOOLEAN" } else { typeOf(e.operand) },
+          is BinaryExpr -> if (e.op <= opGe) { "BOOLEAN" } else { wider(typeOf(e.left), typeOf(e.right)) },
+          is ChainExpr -> if (e.op == opConcat) { "TEXT" } else { "BOOLEAN" },
           is CaseExpr -> do {
             var type = "";
             for (let r of e.thens) { type = wider(type, typeOf(r)); }
             let otherwise = e.otherwise;
             if (otherwise != null) { type = wider(type, typeOf(otherwise)); }
             type
-          };
+          },
           is CastExpr -> do {
             let t = target;
             if (t != null) { t.castNames[e.target] } else { "" }
-          };
-          is CallExpr -> callType(e);
-          else -> "BOOLEAN";
+          },
+          is CallExpr -> callType(e),
+          else -> "BOOLEAN",
         }
       }
 
@@ -2317,9 +2317,9 @@ which take their type from around them; or the type's name, with
 
       private typeOf(e: CommonExpr): String {
         when (e) {
-          is ValueExpr -> valueType(e.hole) ?? "";
-          is LiteralExpr -> if (e.literal == literalString) { "TEXT" } else { pgType(e) };
-          else -> pgType(e);
+          is ValueExpr -> valueType(e.hole) ?? "",
+          is LiteralExpr -> if (e.literal == literalString) { "TEXT" } else { pgType(e) },
+          else -> pgType(e),
         }
       }
 
@@ -2381,11 +2381,11 @@ one, such as a `BIGINT` column or a value, is cast to `INTEGER`.
         let part = values[hole];
         let value = if (part is QueryParam) { part.value } else { null };
         when (value) {
-          is SqlText -> "TEXT";
-          is SqlInt -> "BIGINT";
-          is SqlFloat -> "DOUBLE PRECISION";
-          is SqlBool -> "BOOLEAN";
-          else -> null;
+          is SqlText -> "TEXT",
+          is SqlInt -> "BIGINT",
+          is SqlFloat -> "DOUBLE PRECISION",
+          is SqlBool -> "BOOLEAN",
+          else -> null,
         }
       }
 

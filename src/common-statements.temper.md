@@ -731,10 +731,10 @@ which holds the holes and targets.
           is SelectStatement -> do {
             outer = true;
             _ = select(s);
-          };
-          is InsertStatement -> insert(s);
-          is UpdateStatement -> update(s);
-          is DeleteStatement -> deleteFrom(s);
+          },
+          is InsertStatement -> insert(s),
+          is UpdateStatement -> update(s),
+          is DeleteStatement -> deleteFrom(s),
         }
         new NameCases(c).statement(s);
       }
@@ -841,8 +841,8 @@ only tables joined before it.
           is QuerySource -> do {
             _ = scoped(s.query.query);
             derived(s.query.query);
-          };
-          is TableSource -> named = named ?? s.table.name;
+          },
+          is TableSource -> do { named = named ?? s.table.name; },
         }
         let n = named;
         if (n != null) {
@@ -1520,7 +1520,7 @@ apart: a column `users` in a table `"Users"` is fine.
 
       public statement(s: CommonStatement): Void throws Bubble {
         when (s) {
-          is SelectStatement -> select(s);
+          is SelectStatement -> select(s),
           is InsertStatement -> do {
             table(s.table);
             for (let column of s.columns) { name(column, false); }
@@ -1529,17 +1529,17 @@ apart: a column `users` in a table `"Users"` is fine.
             }
             let query = s.query;
             if (query != null) { select(query); }
-          };
+          },
           is UpdateStatement -> do {
             table(s.table);
             for (let column of s.columns) { name(column, false); }
             for (let e of s.values) { expr(e); }
             optional(s.filter);
-          };
+          },
           is DeleteStatement -> do {
             table(s.table);
             optional(s.filter);
-          };
+          },
         }
       }
 
@@ -1566,8 +1566,8 @@ apart: a column `users` in a table `"Users"` is fine.
 
       private source(s: CommonSource): Void throws Bubble {
         when (s) {
-          is TableSource -> table(s.table);
-          is QuerySource -> select(s.query.query);
+          is TableSource -> table(s.table),
+          is QuerySource -> select(s.query.query),
         }
         let alias = s.alias;
         if (alias != null) { name(alias, true); }
@@ -1624,33 +1624,33 @@ sources' subqueries.
     let exprChildren(e: CommonExpr): List<CommonExpr> {
       let out = new ListBuilder<CommonExpr>();
       when (e) {
-        is ExistsExpr -> out.add(e.query);
-        is UnaryExpr -> out.add(e.operand);
+        is ExistsExpr -> out.add(e.query),
+        is UnaryExpr -> out.add(e.operand),
         is BinaryExpr -> do {
           out.add(e.left);
           out.add(e.right);
-        };
+        },
         is ChainExpr -> do {
           for (let operand of e.operands) { out.add(operand); }
-        };
-        is IsNullExpr -> out.add(e.operand);
+        },
+        is IsNullExpr -> out.add(e.operand),
         is InListExpr -> do {
           out.add(e.operand);
           for (let item of e.items) { out.add(item); }
-        };
+        },
         is InQueryExpr -> do {
           out.add(e.operand);
           out.add(e.query);
-        };
+        },
         is BetweenExpr -> do {
           out.add(e.operand);
           out.add(e.low);
           out.add(e.high);
-        };
+        },
         is LikeExpr -> do {
           out.add(e.operand);
           out.add(e.pattern);
-        };
+        },
         is CaseExpr -> do {
           let subject = e.subject;
           if (subject != null) { out.add(subject); }
@@ -1663,11 +1663,11 @@ sources' subqueries.
           }
           let otherwise = e.otherwise;
           if (otherwise != null) { out.add(otherwise); }
-        };
-        is CastExpr -> out.add(e.operand);
+        },
+        is CastExpr -> out.add(e.operand),
         is CallExpr -> do {
           for (let arg of e.args) { out.add(arg); }
-        };
+        },
       }
       out.toList()
     }
@@ -1887,11 +1887,11 @@ strong.
           is ColumnExpr -> do {
             figured = nameText(e.column);
             2
-          };
+          },
           is CallExpr -> do {
             figured = postgresFunctionNames[e.callee];
             2
-          };
+          },
           is CastExpr -> do {
             let strength = figure(e.operand);
             if (strength <= 1) {
@@ -1900,7 +1900,7 @@ strong.
             } else {
               strength
             }
-          };
+          },
           is CaseExpr -> do {
             let otherwise = e.otherwise;
             let strength = if (otherwise != null) { figure(otherwise) } else { 0 };
@@ -1910,7 +1910,7 @@ strong.
             } else {
               strength
             }
-          };
+          },
           is SubqueryExpr -> do {
             let first = e.query.items[0];
             let alias = first.alias;
@@ -1923,11 +1923,11 @@ strong.
               ""
             };
             2
-          };
+          },
           is ExistsExpr -> do {
             figured = "exists";
             2
-          };
+          },
           is UnaryExpr -> do {
             // A negated constant that rendering binds is a value, cast.
             let k = if (e.op == opNeg) { constantOf(e, lexer, holes) } else { noConstant() };
@@ -1937,14 +1937,14 @@ strong.
             } else {
               0
             }
-          };
+          },
           is LiteralExpr -> if (e.literal == literalTrue || e.literal == literalFalse) {
             figured = "bool";
             1
           } else {
             0
-          };
-          else -> 0;
+          },
+          else -> 0,
         }
       }
 
@@ -1955,10 +1955,10 @@ to its type, or `TEXT` for `NULL`.
         let part = if (hole >= 0 && hole < holes.length) { holes[hole] } else { null };
         let value = if (part is QueryParam) { part.value } else { null };
         when (value) {
-          is SqlInt -> castInteger;
-          is SqlFloat -> castDouble;
-          is SqlBool -> castBoolean;
-          else -> castText;
+          is SqlInt -> castInteger,
+          is SqlFloat -> castDouble,
+          is SqlBool -> castBoolean,
+          else -> castText,
         }
       }
 
@@ -2044,10 +2044,10 @@ put them. For a target database, it writes `NULLS` and `OFFSET` as
           is SelectStatement -> do {
             outer = true;
             select(s);
-          };
-          is InsertStatement -> insert(s);
-          is UpdateStatement -> update(s);
-          is DeleteStatement -> deleteFrom(s);
+          },
+          is InsertStatement -> insert(s),
+          is UpdateStatement -> update(s),
+          is DeleteStatement -> deleteFrom(s),
         }
       }
 
@@ -2246,14 +2246,14 @@ else the item itself; null for the place of a `*`.
 
       private fromSource(s: CommonSource): Void {
         when (s) {
-          is TableSource -> tableName(s.table);
+          is TableSource -> tableName(s.table),
           // Not through `p.write`, since it's no subquery in an
           // expression: its names can't be an outer query's columns.
           is QuerySource -> do {
             p.text("(");
             select(s.query.query);
             p.text(")");
-          };
+          },
         }
         alias(s.alias);
       }

@@ -149,13 +149,13 @@ whose marker is in the text or a name.
         var count = 0;
         for (let part of parts) {
           let s = when (part) {
-            is QueryText -> style.text(part.text);
+            is QueryText -> style.text(part.text),
             is QueryParam -> do {
               count += 1;
               style.placeholder(count)
-            };
-            is QueryName -> style.text(dialect.quoteName(part.name.name) orelse panic());
-            else -> "";
+            },
+            is QueryName -> style.text(dialect.quoteName(part.name.name) orelse panic()),
+            else -> "",
           };
           if (!s.isEmpty) {
             if (last >= 0 && needsSpace(last, s[String.begin])) { sb.append(" "); }
@@ -226,9 +226,9 @@ text; for others, its own parts. It bubbles as `render` does.
           for (var i = 0; i < written.length; i += 1) {
             let part = written[i];
             let where = when (part) {
-              is QueryText -> if (hasCodePoint(part.text, marker)) { "text" } else { null };
-              is QueryName -> if (hasCodePoint(part.name.name, marker)) { "name" } else { null };
-              else -> null;
+              is QueryText -> if (hasCodePoint(part.text, marker)) { "text" } else { null },
+              is QueryName -> if (hasCodePoint(part.name.name, marker)) { "name" } else { null },
+              else -> null,
             };
             if (where != null) {
               let shown = if (marker == char'@') { "@" } else { ":" };
@@ -269,10 +269,10 @@ send SQL the database could read differently.
       let b = new QueryBuilder(dialect);
       for (let part of parts) {
         when (part) {
-          is QueryText -> b.appendSafe(part.text);
-          is QueryParam -> b.appendValue(part.value);
-          is QueryName -> b.appendIdentifier(part.name);
-          else -> do {};
+          is QueryText -> b.appendSafe(part.text),
+          is QueryParam -> b.appendValue(part.value),
+          is QueryName -> b.appendIdentifier(part.name),
+          else -> do {},
         }
       }
       let built: Query? = b.build() orelse null;
@@ -344,11 +344,11 @@ when it's empty, so the driver turns `%%` back into `%`.
 
       public placeholder(n: Int): String {
         when (kind) {
-          0 -> "?";
-          1 -> "$${n.toString()}";
-          2 -> "%s";
-          3 -> "@p${n.toString()}";
-          else -> ":p${n.toString()}";
+          0 -> "?",
+          1 -> "$${n.toString()}",
+          2 -> "%s",
+          3 -> "@p${n.toString()}",
+          else -> ":p${n.toString()}",
         }
       }
 
@@ -539,17 +539,17 @@ start and end.
             is QueryText -> do {
               let found = common.scan(p.text);
               if (found != null) { fail(found); }
-            };
+            },
             is QueryParam -> do {
               let found = common.hole(holeValue);
               if (found != null) { fail(found); }
               holes.add(p);
-            };
+            },
             is QueryName -> do {
               let found = common.hole(holeName);
               if (found != null) { fail(found); }
               holes.add(p);
-            };
+            },
           }
           parts.add(p);
         }

@@ -138,25 +138,25 @@ The lexer keeps its state from one run of text to the next.
               i = next;
             } else if (c == char'?' || c == char'$') {
               problem = problem ?? stray;
-            };
+            },
             lexSingleQuoted -> if (c == char'\'') {
               state = lexCode;
             } else if (c == char'\\' && (following == char'\'' || following == char'\\')) {
               problem = problem ?? backslashProblem;
-            };
+            },
             lexDoubleQuoted -> if (c == char'"') {
               state = lexCode;
             } else if (c == char'\\' && (following == char'"' || following == char'\\')) {
               problem = problem ?? backslashProblem;
-            };
-            lexBackQuoted -> if (c == char'`') { state = lexCode; };
-            lexLineComment -> if (c == char'\n') { state = lexCode; };
+            },
+            lexBackQuoted -> if (c == char'`') { state = lexCode; },
+            lexLineComment -> if (c == char'\n') { state = lexCode; },
             else -> if (c == char'*' && following == char'/') {
               state = lexCode;
               i = next;
             } else if (hint && (c == char'\'' || c == char'"' || c == char'`')) {
               problem = problem ?? "quote in an optimizer hint";
-            };
+            },
           }
           i = text.next(i);
         }

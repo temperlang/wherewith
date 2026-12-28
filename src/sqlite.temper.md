@@ -97,16 +97,16 @@ The lexer keeps its state from one run of text to the next.
               i = next;
             } else if (c == char'?' || c == char':' || c == char'@' || c == char'$') {
               problem = problem ?? stray;
-            };
-            lexSingleQuoted -> if (c == char'\'') { state = lexCode; };
-            lexDoubleQuoted -> if (c == char'"') { state = lexCode; };
-            lexBackQuoted -> if (c == char'`') { state = lexCode; };
-            lexBracketed -> if (c == char']') { state = lexCode; };
-            lexLineComment -> if (c == char'\n') { state = lexCode; };
+            },
+            lexSingleQuoted -> if (c == char'\'') { state = lexCode; },
+            lexDoubleQuoted -> if (c == char'"') { state = lexCode; },
+            lexBackQuoted -> if (c == char'`') { state = lexCode; },
+            lexBracketed -> if (c == char']') { state = lexCode; },
+            lexLineComment -> if (c == char'\n') { state = lexCode; },
             else -> if (c == char'*' && following == char'/') {
               state = lexCode;
               i = next;
-            };
+            },
           }
           i = text.next(i);
         }

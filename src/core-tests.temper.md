@@ -29,11 +29,11 @@ which Temper misreads before a later `${…}` in the same block.)
 
     let paramText(p: SqlValue): String {
       when (p) {
-        is SqlText -> "text:${p.value}";
-        is SqlInt -> "int:${p.value.toString()}";
-        is SqlFloat -> "float:${p.value.toString()}";
-        is SqlBool -> "bool:${p.value.toString()}";
-        else -> "null";
+        is SqlText -> "text:${p.value}",
+        is SqlInt -> "int:${p.value.toString()}",
+        is SqlFloat -> "float:${p.value.toString()}",
+        is SqlBool -> "bool:${p.value.toString()}",
+        else -> "null",
       }
     }
 

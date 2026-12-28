@@ -150,10 +150,10 @@ second dollar quote.
                 state = lexDollarQuoted;
                 resume = tagEnd;
               }
-            };
-            lexSingleQuoted -> if (c == char'\'') { state = lexCode; };
-            lexDoubleQuoted -> if (c == char'"') { state = lexCode; };
-            lexLineComment -> if (c == char'\n' || c == char'\r') { state = lexCode; };
+            },
+            lexSingleQuoted -> if (c == char'\'') { state = lexCode; },
+            lexDoubleQuoted -> if (c == char'"') { state = lexCode; },
+            lexLineComment -> if (c == char'\n' || c == char'\r') { state = lexCode; },
             else -> if (c == char'$' && hasAt(text, i, tag)) {
               state = lexCode;
               // On to the tag's last `$`, which is read again.
@@ -162,7 +162,7 @@ second dollar quote.
                 j = text.next(j);
               }
               resume = j;
-            };
+            },
           }
           upTo = resume;
         }

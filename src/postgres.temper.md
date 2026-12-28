@@ -152,20 +152,20 @@ is the same but for backtick names and a pass over Unicode spaces.
               }
             } else if (c == char'?') {
               problem = problem ?? stray;
-            };
-            lexSingleQuoted -> if (c == char'\'') { state = lexCode; };
+            },
+            lexSingleQuoted -> if (c == char'\'') { state = lexCode; },
             lexEscapeString -> if (c == char'\'') {
               state = lexCode;
               afterEscape = 0;
             } else if (c == char'\\' && next < end) {
               i = next;
-            };
-            lexDoubleQuoted -> if (c == char'"') { state = lexCode; };
-            lexBackQuoted -> if (c == char'`') { state = lexCode; };
+            },
+            lexDoubleQuoted -> if (c == char'"') { state = lexCode; },
+            lexBackQuoted -> if (c == char'`') { state = lexCode; },
             lexLineComment -> if (c == char'\n' || c == char'\r') {
               state = lexCode;
               if (afterEscape >= 0) { afterEscape = 2; }
-            };
+            },
             lexDollarQuoted -> if (c == char'$' && hasAt(text, i, tag)) {
               state = lexCode;
               // Skip to the tag's last `$`.
@@ -174,7 +174,7 @@ is the same but for backtick names and a pass over Unicode spaces.
                 j = text.next(j);
               }
               i = j;
-            };
+            },
             else -> if (c == char'/' && following == char'*') {
               depth += 1;
               i = next;
@@ -182,7 +182,7 @@ is the same but for backtick names and a pass over Unicode spaces.
               depth -= 1;
               if (depth == 0) { state = lexCode; }
               i = next;
-            };
+            },
           }
           beforeThat = if (i == start) { before } else { c };
           before = text[i];

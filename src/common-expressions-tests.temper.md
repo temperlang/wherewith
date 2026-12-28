@@ -636,22 +636,22 @@ the same tree.
       let b = "(${generated(r, depth - 1)})";
       let c = "(${generated(r, depth - 1)})";
       when (r.next(16)) {
-        0 -> "${a} ${pick(r, ["OR", "or", "AND", "And"])} ${b}";
-        1 -> "NOT ${a}";
-        2 -> "${a} ${pick(r, ["=", "<>", "!=", "<", "<=", ">", ">="])} ${b}";
-        3 -> "${a} ${pick(r, ["+", "-", "*", "/", "%", "||"])} ${b}";
-        4 -> "${pick(r, ["-", "+"])}${a}";
-        5 -> "${a} IS ${pick(r, ["", "NOT "])}NULL";
-        6 -> "${a} ${pick(r, ["", "NOT "])}IN (${b}, ${c})";
-        7 -> "${a} ${pick(r, ["", "not "])}BETWEEN ${b} AND ${c}";
-        8 -> "${a} ${pick(r, ["", "NOT "])}LIKE ${b} ESCAPE '!'";
-        9 -> "CASE WHEN ${a} THEN ${b} ELSE ${c} END";
-        10 -> "case ${a} when ${b} then ${c} end";
-        11 -> "CAST(${a} AS ${pick(r, ["integer", "DOUBLE", "Text"])})";
-        12 -> "coalesce(${a}, ${b}, ${c})";
-        13 -> "SUBSTR(${a}, ${b})";
-        14 -> "count(distinct ${a})";
-        else -> "${a}${pick(r, [" ", "\n", " /* c */ ", "\t-- c\n"])}+${b}";
+        0 -> "${a} ${pick(r, ["OR", "or", "AND", "And"])} ${b}",
+        1 -> "NOT ${a}",
+        2 -> "${a} ${pick(r, ["=", "<>", "!=", "<", "<=", ">", ">="])} ${b}",
+        3 -> "${a} ${pick(r, ["+", "-", "*", "/", "%", "||"])} ${b}",
+        4 -> "${pick(r, ["-", "+"])}${a}",
+        5 -> "${a} IS ${pick(r, ["", "NOT "])}NULL",
+        6 -> "${a} ${pick(r, ["", "NOT "])}IN (${b}, ${c})",
+        7 -> "${a} ${pick(r, ["", "not "])}BETWEEN ${b} AND ${c}",
+        8 -> "${a} ${pick(r, ["", "NOT "])}LIKE ${b} ESCAPE '!'",
+        9 -> "CASE WHEN ${a} THEN ${b} ELSE ${c} END",
+        10 -> "case ${a} when ${b} then ${c} end",
+        11 -> "CAST(${a} AS ${pick(r, ["integer", "DOUBLE", "Text"])})",
+        12 -> "coalesce(${a}, ${b}, ${c})",
+        13 -> "SUBSTR(${a}, ${b})",
+        14 -> "count(distinct ${a})",
+        else -> "${a}${pick(r, [" ", "\n", " /* c */ ", "\t-- c\n"])}+${b}",
       }
     }
 
